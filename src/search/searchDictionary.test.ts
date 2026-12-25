@@ -3,6 +3,7 @@ import type { DictionaryWord } from '../data/loadDictionary';
 import {
   buildSearchIndex,
   extractGrammarForms,
+  getAvailableDiacriticVariants,
   getAvailableNextLetters,
   normalizeGreekPlain,
   searchDictionary,
@@ -116,6 +117,42 @@ describe('getAvailableNextLetters', () => {
     expect(getAvailableNextLetters(index, 'λ')).toEqual(new Set(['ο', 'ε']));
     expect(getAvailableNextLetters(index, 'λέ')).toEqual(new Set(['γ']));
     expect(getAvailableNextLetters(index, 'ζ')).toEqual(new Set());
+  });
+});
+
+describe('getAvailableDiacriticVariants', () => {
+  const sample: DictionaryWord[] = [
+    {
+      headword: 'ὠθέω',
+      plain: 'ωθεω',
+      entries: [{ description: 'stumti' }],
+    },
+    {
+      headword: 'ὡραῖος',
+      plain: 'ωραιος',
+      entries: [{ description: 'gražus' }],
+    },
+    {
+      headword: 'λέγω',
+      plain: 'λεγω',
+      entries: [{ grammar: 'εἶπον', description: 'kalbėti' }],
+    },
+  ];
+  const index = buildSearchIndex(sample);
+
+  it('suggests diacritic variants for the last typed letter and excludes already-chosen one', () => {
+    expect(getAvailableDiacriticVariants(index, '')).toEqual([]);
+    expect(getAvailableDiacriticVariants(index, 'ω')).toEqual(['ὠ', 'ὡ']);
+    expect(getAvailableDiacriticVariants(index, 'ὠ')).toEqual(['ὡ']);
+    expect(getAvailableDiacriticVariants(index, 'λε')).toEqual(['έ']);
+    expect(getAvailableDiacriticVariants(index, 'ει')).toEqual(['ἶ']);
+  });
+
+  it('prioritizes matching diacritic prefixes when searching', () => {
+    expect(searchDictionary(index, 'ὠ').map((w) => w.headword)).toEqual([
+      'ὠθέω',
+      'ὡραῖος',
+    ]);
   });
 });
 

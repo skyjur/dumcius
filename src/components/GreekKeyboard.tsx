@@ -6,15 +6,19 @@ const GREEK_ROWS: string[][] = [
 
 interface GreekKeyboardProps {
   enabledLetters: Set<string>;
+  diacriticVariants?: string[];
   canBackspace: boolean;
   onAppend: (letter: string) => void;
+  onReplaceLast?: (letter: string) => void;
   onBackspace: () => void;
 }
 
 export function GreekKeyboard({
   enabledLetters,
+  diacriticVariants = [],
   canBackspace,
   onAppend,
+  onReplaceLast,
   onBackspace,
 }: GreekKeyboardProps) {
   return (
@@ -23,6 +27,25 @@ export function GreekKeyboard({
       role="group"
       aria-label="Graikiška klaviatūra"
     >
+      {diacriticVariants.length > 0 && onReplaceLast && (
+        <div
+          className="kb-row kb-diacritic-row"
+          role="group"
+          aria-label="Diakritiniai ženklai"
+        >
+          {diacriticVariants.map((variant) => (
+            <button
+              key={variant}
+              type="button"
+              className="kb-key kb-diacritic-key"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => onReplaceLast(variant)}
+            >
+              {variant}
+            </button>
+          ))}
+        </div>
+      )}
       {GREEK_ROWS.map((row, rowIdx) => {
         const isLastRow = rowIdx === GREEK_ROWS.length - 1;
         return (
