@@ -9,7 +9,6 @@ interface GreekKeyboardProps {
   canBackspace: boolean;
   onAppend: (letter: string) => void;
   onBackspace: () => void;
-  onHide?: () => void;
 }
 
 export function GreekKeyboard({
@@ -17,7 +16,6 @@ export function GreekKeyboard({
   canBackspace,
   onAppend,
   onBackspace,
-  onHide,
 }: GreekKeyboardProps) {
   return (
     <div
@@ -29,18 +27,6 @@ export function GreekKeyboard({
         const isLastRow = rowIdx === GREEK_ROWS.length - 1;
         return (
           <div key={rowIdx} className="kb-row">
-            {isLastRow && onHide && (
-              <button
-                type="button"
-                className="kb-key kb-action"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={onHide}
-                aria-label="Slėpti klaviatūrą"
-                title="Slėpti klaviatūrą"
-              >
-                ⌄
-              </button>
-            )}
             {row.map((letter) => {
               const isEnabled = enabledLetters.has(letter);
               return (

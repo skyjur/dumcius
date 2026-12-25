@@ -47,20 +47,13 @@ body {
   z-index: 20;
   background-color: var(--vu-cherry);
   color: #ffffff;
-  padding: 0.85rem 1rem 1rem;
+  padding: 0.65rem 0.85rem;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
 }
 
 .header-inner {
   max-width: 760px;
   margin: 0 auto;
-}
-
-.app-header h1 {
-  margin: 0 0 0.65rem;
-  font-size: 1.2rem;
-  font-weight: 700;
-  text-align: center;
 }
 
 .search-box {
@@ -71,7 +64,7 @@ body {
 
 .search-box input {
   width: 100%;
-  padding: 0.7rem 4.6rem 0.7rem 0.9rem;
+  padding: 0.7rem 2.6rem 0.7rem 0.9rem;
   font-size: 1rem;
   font-family: inherit;
   border: 2px solid transparent;
@@ -90,7 +83,6 @@ body {
   right: 0.35rem;
   display: flex;
   align-items: center;
-  gap: 0.15rem;
 }
 
 .icon-btn {
@@ -110,11 +102,6 @@ body {
 
 .icon-btn:hover {
   background-color: var(--vu-surface);
-  color: var(--vu-cherry);
-}
-
-.kb-toggle.active {
-  background-color: rgba(120, 0, 63, 0.12);
   color: var(--vu-cherry);
 }
 
@@ -182,6 +169,7 @@ body {
 }
 
 .kb-backspace {
+  flex: 1.4 1 0;
   font-size: 1.05rem;
 }
 
@@ -208,7 +196,7 @@ body {
   text-align: center;
 }
 
-.home-card h2 {
+.home-card h1 {
   margin: 0 0 0.75rem;
   color: var(--vu-cherry);
   font-size: 1.3rem;
@@ -354,7 +342,7 @@ body {
 }
 
 @media (min-width: 640px) {
-  .app-header h1 {
+  .home-card h1 {
     font-size: 1.45rem;
   }
 

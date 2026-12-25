@@ -18,7 +18,6 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
-  const [showKeyboard, setShowKeyboard] = useState(true);
 
   useEffect(() => {
     if (initialWords) return;
@@ -68,7 +67,6 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
     <div className="app-shell">
       <header className="app-header">
         <div className="header-inner">
-          <h1>Senovės graikų–lietuvių žodynas</h1>
           <div className="search-box">
             <label htmlFor="dict-search" className="sr-only">
               Paieška žodyne
@@ -84,8 +82,8 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
               spellCheck={false}
               disabled={!words && !error}
             />
-            <div className="search-actions">
-              {query && (
+            {query && (
+              <div className="search-actions">
                 <button
                   type="button"
                   className="icon-btn"
@@ -94,18 +92,8 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
                 >
                   ×
                 </button>
-              )}
-              <button
-                type="button"
-                className={`icon-btn kb-toggle${showKeyboard ? ' active' : ''}`}
-                onClick={() => setShowKeyboard((s) => !s)}
-                aria-label="Rodyti arba slėpti graikišką klaviatūrą"
-                aria-pressed={showKeyboard}
-                title="Graikiška klaviatūra"
-              >
-                ⌨
-              </button>
-            </div>
+              </div>
+            )}
           </div>
         </div>
       </header>
@@ -125,7 +113,7 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
 
         {words && !trimmedQuery && (
           <section className="home-card">
-            <h2>Senovės graikų–lietuvių žodynas</h2>
+            <h1>Senovės graikų–lietuvių žodynas</h1>
             <p>
               Įveskite graikišką antraštinį žodį arba jo gramatinę formą
               (galima rašyti ir be diakritinių ženklų, pvz.,{' '}
@@ -216,17 +204,14 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
         )}
       </main>
 
-      {showKeyboard && (
-        <div className="keyboard-dock">
-          <GreekKeyboard
-            enabledLetters={enabledLetters}
-            canBackspace={query.length > 0}
-            onAppend={(letter) => handleQueryChange(query + letter)}
-            onBackspace={() => handleQueryChange(query.slice(0, -1))}
-            onHide={() => setShowKeyboard(false)}
-          />
-        </div>
-      )}
+      <div className="keyboard-dock">
+        <GreekKeyboard
+          enabledLetters={enabledLetters}
+          canBackspace={query.length > 0}
+          onAppend={(letter) => handleQueryChange(query + letter)}
+          onBackspace={() => handleQueryChange(query.slice(0, -1))}
+        />
+      </div>
     </div>
   );
 }

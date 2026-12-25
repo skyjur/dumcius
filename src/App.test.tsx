@@ -101,19 +101,6 @@ describe('App', () => {
     fireEvent.click(backspaceKey);
     expect(input.value).toBe('λ');
   });
-
-  it('hides keyboard from the bottom dock hide button and reopens from header toggle', () => {
-    render(<App initialWords={mockWords} />);
-    expect(screen.getByRole('group', { name: 'Graikiška klaviatūra' })).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Slėpti klaviatūrą' }));
-    expect(screen.queryByRole('group', { name: 'Graikiška klaviatūra' })).not.toBeInTheDocument();
-
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Rodyti arba slėpti graikišką klaviatūrą' }),
-    );
-    expect(screen.getByRole('group', { name: 'Graikiška klaviatūra' })).toBeInTheDocument();
-  });
 });
 
 describe('decompressDictionary', () => {
