@@ -174,16 +174,14 @@ body {
 }
 
 .kb-diacritic-row {
-  flex-wrap: wrap;
-  padding-bottom: 0.15rem;
+  padding-bottom: 0.2rem;
   border-bottom: 1px solid rgba(120, 0, 63, 0.12);
 }
 
 .kb-diacritic-key {
-  flex: 0 1 auto;
-  min-width: 2.45rem;
   min-height: 2.35rem;
-  padding: 0.2rem 0.55rem;
+  max-width: 3.4rem;
+  font-size: 1.15rem;
   background-color: #fff8fb;
   border-color: rgba(120, 0, 63, 0.28);
 }

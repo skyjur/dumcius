@@ -32,10 +32,30 @@ export function splitGreekUnits(text: string): string[] {
   return text.match(/[\s\S][\u0300-\u036f]*/g) ?? [];
 }
 
+const COMBINING_MARKS_RE = /[\u0300-\u036f]/g;
+
 /**
- * Per-character prefix match:
- *   - Plain query character matches any diacritic variant of the same base letter.
- *   - Diacritic query character matches only that exact character.
+ * Decompose a single Greek character unit into its lowercase base letter
+ * and its set of combining diacritic marks.
+ */
+export function decomposeGreekUnit(unit: string): {
+  base: string;
+  marks: Set<string>;
+} {
+  const nfd = unit.normalize('NFD').toLowerCase();
+  const marks = new Set<string>();
+  const base = nfd.replace(COMBINING_MARKS_RE, (mark) => {
+    marks.add(mark);
+    return '';
+  });
+  return { base, marks };
+}
+
+/**
+ * Per-character prefix match with composable diacritic subset semantics:
+ *   - Base letter must match (accent-insensitively).
+ *   - Every diacritic mark present on the query character must be present
+ *     on the word character (e.g. 'ω' matches ω/ὼ/ῲ; 'ὼ' matches ὼ/ῲ; 'ῲ' matches ῲ).
  */
 export function matchesGreekPrefix(
   wordUnits: string[],
@@ -46,9 +66,16 @@ export function matchesGreekPrefix(
     const qUnit = queryUnits[i];
     const wUnit = wordUnits[i];
     if (wUnit === qUnit) continue;
-    const qPlain = normalizeGreekPlain(qUnit);
-    if (qUnit !== qPlain) return false;
-    if (normalizeGreekPlain(wUnit) !== qPlain) return false;
+    const q = decomposeGreekUnit(qUnit);
+    if (q.marks.size === 0) {
+      if (normalizeGreekPlain(wUnit) !== q.base) return false;
+    } else {
+      const w = decomposeGreekUnit(wUnit);
+      if (w.base !== q.base) return false;
+      for (const mark of q.marks) {
+        if (!w.marks.has(mark)) return false;
+      }
+    }
   }
   return true;
 }
@@ -222,43 +249,43 @@ export function getAvailableNextLetters(
 }
 
 /**
- * Compute available diacritic narrowing options for the last typed plain letter
- * based on dictionary headwords and grammar forms matching the current prefix.
+ * Compute the set of combining diacritic marks (U+0300–U+036F) that can still
+ * be composed onto the last typed character to match at least one dictionary word or form.
  */
-export function getAvailableDiacriticVariants(
+export function getAvailableDiacritics(
   index: IndexedWord[],
   rawQuery: string,
-): string[] {
-  if (index.length === 0 || !rawQuery || /\s$/.test(rawQuery)) return [];
+): Set<string> {
+  const available = new Set<string>();
+  if (index.length === 0 || !rawQuery || /\s$/.test(rawQuery)) return available;
 
   const query = rawQuery.trim().toLowerCase();
   const queryUnits = splitGreekUnits(query);
-  if (queryUnits.length === 0) return [];
-
-  const lastUnit = queryUnits[queryUnits.length - 1];
-  const lastPlain = normalizeGreekPlain(lastUnit);
-  if (!lastPlain || lastUnit !== lastPlain) return [];
+  if (queryUnits.length === 0) return available;
 
   const targetIdx = queryUnits.length - 1;
-  const variants = new Set<string>();
+  const { marks: existingMarks } = decomposeGreekUnit(queryUnits[targetIdx]);
+
+  const collectMarks = (wordUnits: string[]) => {
+    const { marks } = decomposeGreekUnit(wordUnits[targetIdx]);
+    for (const mark of marks) {
+      if (!existingMarks.has(mark)) {
+        available.add(mark);
+      }
+    }
+  };
 
   for (const item of index) {
     if (matchesGreekPrefix(item.headwordUnits, queryUnits)) {
-      const candidate = item.headwordUnits[targetIdx];
-      if (candidate && candidate !== lastPlain) {
-        variants.add(candidate);
-      }
+      collectMarks(item.headwordUnits);
     }
     for (const formUnits of item.formsUnits) {
       if (matchesGreekPrefix(formUnits, queryUnits)) {
-        const candidate = formUnits[targetIdx];
-        if (candidate && candidate !== lastPlain) {
-          variants.add(candidate);
-        }
+        collectMarks(formUnits);
       }
     }
   }
 
-  return Array.from(variants).sort((a, b) => a.localeCompare(b, 'el'));
+  return available;
 }
 

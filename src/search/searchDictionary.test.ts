@@ -3,7 +3,7 @@ import type { DictionaryWord } from '../data/loadDictionary';
 import {
   buildSearchIndex,
   extractGrammarForms,
-  getAvailableDiacriticVariants,
+  getAvailableDiacritics,
   getAvailableNextLetters,
   normalizeGreekPlain,
   searchDictionary,
@@ -120,47 +120,50 @@ describe('getAvailableNextLetters', () => {
   });
 });
 
-describe('per-character prefix narrowing & diacritic variants', () => {
+describe('composable diacritic narrowing & subset matching', () => {
   const sample: DictionaryWord[] = [
+    {
+      headword: 'ὼς',
+      plain: 'ως',
+      entries: [{ description: 'taip (ὼ)' }],
+    },
+    {
+      headword: 'ῲ',
+      plain: 'ω',
+      entries: [{ description: 'kuriam (ῲ)' }],
+    },
     {
       headword: 'ὠθέω',
       plain: 'ωθεω',
       entries: [{ description: 'stumti' }],
     },
-    {
-      headword: 'ὡραῖος',
-      plain: 'ωραιος',
-      entries: [{ description: 'gražus' }],
-    },
-    {
-      headword: 'λέγω',
-      plain: 'λεγω',
-      entries: [{ grammar: 'εἶπον', description: 'kalbėti' }],
-    },
   ];
   const index = buildSearchIndex(sample);
 
-  it('suggests diacritic narrowing options only when the last typed letter is plain', () => {
-    expect(getAvailableDiacriticVariants(index, '')).toEqual([]);
-    expect(getAvailableDiacriticVariants(index, 'ω')).toEqual(['ὠ', 'ὡ']);
-    expect(getAvailableDiacriticVariants(index, 'ὠ')).toEqual([]);
-    expect(getAvailableDiacriticVariants(index, 'λε')).toEqual(['έ']);
-    expect(getAvailableDiacriticVariants(index, 'ει')).toEqual(['ἶ']);
-  });
-
-  it('narrows search results and next letters strictly by typed diacritics', () => {
+  it('narrows search with composable diacritic subsets (ὼ finds ὼ and ῲ; ῲ finds only ῲ)', () => {
     expect(searchDictionary(index, 'ω').map((w) => w.headword)).toEqual([
-      'ὠθέω',
-      'ὡραῖος',
-    ]);
-    expect(searchDictionary(index, 'ὠ').map((w) => w.headword)).toEqual([
+      'ῲ',
+      'ὼς',
       'ὠθέω',
     ]);
-    // Plain later letters still match accented letters in the word (ε matches έ in ὠθέω)
+    expect(searchDictionary(index, 'ὼ').map((w) => w.headword)).toEqual([
+      'ῲ',
+      'ὼς',
+    ]);
+    expect(searchDictionary(index, 'ῲ').map((w) => w.headword)).toEqual(['ῲ']);
     expect(searchDictionary(index, 'ὠθε').map((w) => w.headword)).toEqual([
       'ὠθέω',
     ]);
-    expect(getAvailableNextLetters(index, 'ὠ')).toEqual(new Set(['θ']));
+  });
+
+  it('computes remaining composable diacritics for the last typed letter', () => {
+    expect(getAvailableDiacritics(index, '')).toEqual(new Set());
+    expect(getAvailableDiacritics(index, 'ω')).toEqual(
+      new Set(['\u0300', '\u0345', '\u0313']),
+    );
+    expect(getAvailableDiacritics(index, 'ὼ')).toEqual(new Set(['\u0345']));
+    expect(getAvailableDiacritics(index, 'ῲ')).toEqual(new Set());
+    expect(getAvailableDiacritics(index, 'ὠθ')).toEqual(new Set());
   });
 });
 

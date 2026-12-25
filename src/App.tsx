@@ -4,7 +4,7 @@ import { RichText } from './components/RichText';
 import { fetchDictionary, type DictionaryWord } from './data/loadDictionary';
 import {
   buildSearchIndex,
-  getAvailableDiacriticVariants,
+  getAvailableDiacritics,
   getAvailableNextLetters,
   searchDictionary,
   splitGreekUnits,
@@ -57,8 +57,8 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
     [index, query],
   );
 
-  const diacriticVariants = useMemo(
-    () => getAvailableDiacriticVariants(index, query),
+  const enabledDiacritics = useMemo(
+    () => getAvailableDiacritics(index, query),
     [index, query],
   );
 
@@ -214,13 +214,14 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
       <div className="keyboard-dock">
         <GreekKeyboard
           enabledLetters={enabledLetters}
-          diacriticVariants={diacriticVariants}
+          enabledDiacritics={enabledDiacritics}
           canBackspace={query.length > 0}
           onAppend={(letter) => handleQueryChange(query + letter)}
-          onReplaceLast={(letter) => {
+          onAddDiacritic={(mark) => {
             const units = splitGreekUnits(query);
             if (units.length === 0) return;
-            handleQueryChange(units.slice(0, -1).join('') + letter);
+            const lastComposed = (units[units.length - 1] + mark).normalize('NFC');
+            handleQueryChange(units.slice(0, -1).join('') + lastComposed);
           }}
           onBackspace={() => {
             const units = splitGreekUnits(query);

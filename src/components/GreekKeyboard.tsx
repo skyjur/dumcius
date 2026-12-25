@@ -4,21 +4,31 @@ const GREEK_ROWS: string[][] = [
   ['ζ', 'χ', 'ψ', 'ω', 'β', 'ν', 'μ'],
 ];
 
+const GREEK_DIACRITICS: { mark: string; display: string; label: string }[] = [
+  { mark: '\u0313', display: '◌\u0313', label: 'Švelnusis alsavimas' },
+  { mark: '\u0314', display: '◌\u0314', label: 'Šiurkštusis alsavimas' },
+  { mark: '\u0301', display: '◌\u0301', label: 'Dešininis kirtis' },
+  { mark: '\u0300', display: '◌\u0300', label: 'Kairinis kirtis' },
+  { mark: '\u0342', display: '◌\u0342', label: 'Riestinis kirtis' },
+  { mark: '\u0345', display: '◌\u0345', label: 'Iota subscriptum' },
+  { mark: '\u0308', display: '◌\u0308', label: 'Dierezė' },
+];
+
 interface GreekKeyboardProps {
   enabledLetters: Set<string>;
-  diacriticVariants?: string[];
+  enabledDiacritics?: Set<string>;
   canBackspace: boolean;
   onAppend: (letter: string) => void;
-  onReplaceLast?: (letter: string) => void;
+  onAddDiacritic?: (mark: string) => void;
   onBackspace: () => void;
 }
 
 export function GreekKeyboard({
   enabledLetters,
-  diacriticVariants = [],
+  enabledDiacritics = new Set(),
   canBackspace,
   onAppend,
-  onReplaceLast,
+  onAddDiacritic,
   onBackspace,
 }: GreekKeyboardProps) {
   return (
@@ -27,25 +37,26 @@ export function GreekKeyboard({
       role="group"
       aria-label="Graikiška klaviatūra"
     >
-      {diacriticVariants.length > 0 && onReplaceLast && (
-        <div
-          className="kb-row kb-diacritic-row"
-          role="group"
-          aria-label="Diakritiniai ženklai"
-        >
-          {diacriticVariants.map((variant) => (
-            <button
-              key={variant}
-              type="button"
-              className="kb-key kb-diacritic-key"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => onReplaceLast(variant)}
-            >
-              {variant}
-            </button>
-          ))}
-        </div>
-      )}
+      <div
+        className="kb-row kb-diacritic-row"
+        role="group"
+        aria-label="Diakritiniai ženklai"
+      >
+        {GREEK_DIACRITICS.map(({ mark, display, label }) => (
+          <button
+            key={mark}
+            type="button"
+            className="kb-key kb-diacritic-key"
+            disabled={!enabledDiacritics.has(mark)}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => onAddDiacritic?.(mark)}
+            aria-label={label}
+            title={label}
+          >
+            {display}
+          </button>
+        ))}
+      </div>
       {GREEK_ROWS.map((row, rowIdx) => {
         const isLastRow = rowIdx === GREEK_ROWS.length - 1;
         return (
