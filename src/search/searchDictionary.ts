@@ -3,8 +3,10 @@ import type { DictionaryWord } from '../data/loadDictionary';
 export interface IndexedWord {
   word: DictionaryWord;
   headwordLower: string;
+  headwordUnits: string[];
   plainLower: string;
   formsLower: string[];
+  formsUnits: string[][];
   formsPlainLower: string[];
 }
 
@@ -21,6 +23,34 @@ export function normalizeGreekPlain(text: string): string {
     .normalize('NFC')
     .toLowerCase()
     .trim();
+}
+
+/**
+ * Split a Greek string into base-letter + combining-diacritic units.
+ */
+export function splitGreekUnits(text: string): string[] {
+  return text.match(/[\s\S][\u0300-\u036f]*/g) ?? [];
+}
+
+/**
+ * Per-character prefix match:
+ *   - Plain query character matches any diacritic variant of the same base letter.
+ *   - Diacritic query character matches only that exact character.
+ */
+export function matchesGreekPrefix(
+  wordUnits: string[],
+  queryUnits: string[],
+): boolean {
+  if (wordUnits.length < queryUnits.length) return false;
+  for (let i = 0; i < queryUnits.length; i++) {
+    const qUnit = queryUnits[i];
+    const wUnit = wordUnits[i];
+    if (wUnit === qUnit) continue;
+    const qPlain = normalizeGreekPlain(qUnit);
+    if (qUnit !== qPlain) return false;
+    if (normalizeGreekPlain(wUnit) !== qPlain) return false;
+  }
+  return true;
 }
 
 /**
@@ -51,23 +81,30 @@ export function extractGrammarForms(grammarHtml: string): string[] {
 export function buildSearchIndex(words: DictionaryWord[]): IndexedWord[] {
   return words.map((word) => {
     const formSet = new Set<string>();
-    const plainSet = new Set<string>();
+    const formsUnits: string[][] = [];
+    const formsPlainLower: string[] = [];
 
     for (const entry of word.entries) {
       if (!entry.grammar) continue;
       for (const form of extractGrammarForms(entry.grammar)) {
         const lower = form.toLowerCase();
-        formSet.add(lower);
-        plainSet.add(normalizeGreekPlain(lower));
+        if (!formSet.has(lower)) {
+          formSet.add(lower);
+          formsUnits.push(splitGreekUnits(lower));
+          formsPlainLower.push(normalizeGreekPlain(lower));
+        }
       }
     }
 
+    const headwordLower = word.headword.toLowerCase();
     return {
       word,
-      headwordLower: word.headword.toLowerCase(),
+      headwordLower,
+      headwordUnits: splitGreekUnits(headwordLower),
       plainLower: word.plain.toLowerCase(),
       formsLower: Array.from(formSet),
-      formsPlainLower: Array.from(plainSet),
+      formsUnits,
+      formsPlainLower,
     };
   });
 }
@@ -76,8 +113,8 @@ export function buildSearchIndex(words: DictionaryWord[]): IndexedWord[] {
  * 4-tier Greek prefix search:
  *   1. Exact base form (headword === query)
  *   2. Exact supplementary grammar form (form === query)
- *   3. Plain (accent-insensitive) prefix match on base form (exact plain first)
- *   4. Plain (accent-insensitive) prefix match on supplementary grammar forms (exact plain first)
+ *   3. Per-character prefix match on base form (exact plain first)
+ *   4. Per-character prefix match on supplementary grammar forms (exact plain first)
  */
 export function searchDictionary(
   index: IndexedWord[],
@@ -88,6 +125,8 @@ export function searchDictionary(
 
   const queryPlain = normalizeGreekPlain(query);
   if (!queryPlain) return [];
+
+  const queryUnits = splitGreekUnits(query);
 
   const tier1ExactBase: DictionaryWord[] = [];
   const tier2ExactForm: DictionaryWord[] = [];
@@ -107,22 +146,30 @@ export function searchDictionary(
       continue;
     }
 
-    if (item.plainLower === queryPlain) {
-      tier3PlainBaseExact.push(item.word);
+    if (matchesGreekPrefix(item.headwordUnits, queryUnits)) {
+      if (item.plainLower === queryPlain) {
+        tier3PlainBaseExact.push(item.word);
+      } else {
+        tier3PlainBasePrefix.push(item.word);
+      }
       continue;
     }
 
-    if (item.plainLower.startsWith(queryPlain)) {
-      tier3PlainBasePrefix.push(item.word);
-      continue;
+    let matchedExactPlainForm = false;
+    let matchedPrefixForm = false;
+    for (let i = 0; i < item.formsUnits.length; i++) {
+      if (matchesGreekPrefix(item.formsUnits[i], queryUnits)) {
+        matchedPrefixForm = true;
+        if (item.formsPlainLower[i] === queryPlain) {
+          matchedExactPlainForm = true;
+          break;
+        }
+      }
     }
 
-    if (item.formsPlainLower.includes(queryPlain)) {
+    if (matchedExactPlainForm) {
       tier4PlainFormExact.push(item.word);
-      continue;
-    }
-
-    if (item.formsPlainLower.some((f) => f.startsWith(queryPlain))) {
+    } else if (matchedPrefixForm) {
       tier4PlainFormPrefix.push(item.word);
     }
   }
@@ -148,23 +195,70 @@ export function getAvailableNextLetters(
   const enabled = new Set<string>();
   if (index.length === 0) return enabled;
 
-  const queryPlain = normalizeGreekPlain(rawQuery);
-  const nextIdx = queryPlain.length;
+  const query = rawQuery.trim().toLowerCase();
+  const queryUnits = splitGreekUnits(query);
+  const nextIdx = queryUnits.length;
 
   for (const item of index) {
     if (
-      item.plainLower.length > nextIdx &&
-      item.plainLower.startsWith(queryPlain)
+      item.headwordUnits.length > nextIdx &&
+      matchesGreekPrefix(item.headwordUnits, queryUnits)
     ) {
-      enabled.add(item.plainLower[nextIdx]);
+      const nextChar = item.plainLower[nextIdx];
+      if (nextChar) enabled.add(nextChar);
     }
-    for (const form of item.formsPlainLower) {
-      if (form.length > nextIdx && form.startsWith(queryPlain)) {
-        enabled.add(form[nextIdx]);
+    for (let i = 0; i < item.formsUnits.length; i++) {
+      if (
+        item.formsUnits[i].length > nextIdx &&
+        matchesGreekPrefix(item.formsUnits[i], queryUnits)
+      ) {
+        const nextChar = item.formsPlainLower[i][nextIdx];
+        if (nextChar) enabled.add(nextChar);
       }
     }
   }
 
   return enabled;
+}
+
+/**
+ * Compute available diacritic narrowing options for the last typed plain letter
+ * based on dictionary headwords and grammar forms matching the current prefix.
+ */
+export function getAvailableDiacriticVariants(
+  index: IndexedWord[],
+  rawQuery: string,
+): string[] {
+  if (index.length === 0 || !rawQuery || /\s$/.test(rawQuery)) return [];
+
+  const query = rawQuery.trim().toLowerCase();
+  const queryUnits = splitGreekUnits(query);
+  if (queryUnits.length === 0) return [];
+
+  const lastUnit = queryUnits[queryUnits.length - 1];
+  const lastPlain = normalizeGreekPlain(lastUnit);
+  if (!lastPlain || lastUnit !== lastPlain) return [];
+
+  const targetIdx = queryUnits.length - 1;
+  const variants = new Set<string>();
+
+  for (const item of index) {
+    if (matchesGreekPrefix(item.headwordUnits, queryUnits)) {
+      const candidate = item.headwordUnits[targetIdx];
+      if (candidate && candidate !== lastPlain) {
+        variants.add(candidate);
+      }
+    }
+    for (const formUnits of item.formsUnits) {
+      if (matchesGreekPrefix(formUnits, queryUnits)) {
+        const candidate = formUnits[targetIdx];
+        if (candidate && candidate !== lastPlain) {
+          variants.add(candidate);
+        }
+      }
+    }
+  }
+
+  return Array.from(variants).sort((a, b) => a.localeCompare(b, 'el'));
 }
 

@@ -101,6 +101,46 @@ describe('App', () => {
     fireEvent.click(backspaceKey);
     expect(input.value).toBe('λ');
   });
+
+  it('shows diacritic narrowing options above keyboard and narrows results on click', () => {
+    const wordsWithDiacritics: DictionaryWord[] = [
+      ...mockWords,
+      {
+        headword: 'ὠθέω',
+        plain: 'ωθεω',
+        entries: [{ description: 'stumti' }],
+      },
+      {
+        headword: 'ὡραῖος',
+        plain: 'ωραιος',
+        entries: [{ description: 'gražus' }],
+      },
+    ];
+    render(<App initialWords={wordsWithDiacritics} />);
+    const input = screen.getByLabelText('Paieška žodyne') as HTMLInputElement;
+
+    expect(
+      screen.queryByRole('group', { name: 'Diakritiniai ženklai' }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'ω' }));
+    expect(input.value).toBe('ω');
+    expect(screen.getByText('stumti')).toBeInTheDocument();
+    expect(screen.getByText('gražus')).toBeInTheDocument();
+
+    const diacriticGroup = screen.getByRole('group', {
+      name: 'Diakritiniai ženklai',
+    });
+    expect(diacriticGroup).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'ὠ' }));
+    expect(input.value).toBe('ὠ');
+    expect(screen.getByText('stumti')).toBeInTheDocument();
+    expect(screen.queryByText('gražus')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('group', { name: 'Diakritiniai ženklai' }),
+    ).not.toBeInTheDocument();
+  });
 });
 
 describe('decompressDictionary', () => {

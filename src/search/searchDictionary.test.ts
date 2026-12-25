@@ -3,6 +3,7 @@ import type { DictionaryWord } from '../data/loadDictionary';
 import {
   buildSearchIndex,
   extractGrammarForms,
+  getAvailableDiacriticVariants,
   getAvailableNextLetters,
   normalizeGreekPlain,
   searchDictionary,
@@ -116,6 +117,50 @@ describe('getAvailableNextLetters', () => {
     expect(getAvailableNextLetters(index, 'λ')).toEqual(new Set(['ο', 'ε']));
     expect(getAvailableNextLetters(index, 'λέ')).toEqual(new Set(['γ']));
     expect(getAvailableNextLetters(index, 'ζ')).toEqual(new Set());
+  });
+});
+
+describe('per-character prefix narrowing & diacritic variants', () => {
+  const sample: DictionaryWord[] = [
+    {
+      headword: 'ὠθέω',
+      plain: 'ωθεω',
+      entries: [{ description: 'stumti' }],
+    },
+    {
+      headword: 'ὡραῖος',
+      plain: 'ωραιος',
+      entries: [{ description: 'gražus' }],
+    },
+    {
+      headword: 'λέγω',
+      plain: 'λεγω',
+      entries: [{ grammar: 'εἶπον', description: 'kalbėti' }],
+    },
+  ];
+  const index = buildSearchIndex(sample);
+
+  it('suggests diacritic narrowing options only when the last typed letter is plain', () => {
+    expect(getAvailableDiacriticVariants(index, '')).toEqual([]);
+    expect(getAvailableDiacriticVariants(index, 'ω')).toEqual(['ὠ', 'ὡ']);
+    expect(getAvailableDiacriticVariants(index, 'ὠ')).toEqual([]);
+    expect(getAvailableDiacriticVariants(index, 'λε')).toEqual(['έ']);
+    expect(getAvailableDiacriticVariants(index, 'ει')).toEqual(['ἶ']);
+  });
+
+  it('narrows search results and next letters strictly by typed diacritics', () => {
+    expect(searchDictionary(index, 'ω').map((w) => w.headword)).toEqual([
+      'ὠθέω',
+      'ὡραῖος',
+    ]);
+    expect(searchDictionary(index, 'ὠ').map((w) => w.headword)).toEqual([
+      'ὠθέω',
+    ]);
+    // Plain later letters still match accented letters in the word (ε matches έ in ὠθέω)
+    expect(searchDictionary(index, 'ὠθε').map((w) => w.headword)).toEqual([
+      'ὠθέω',
+    ]);
+    expect(getAvailableNextLetters(index, 'ὠ')).toEqual(new Set(['θ']));
   });
 });
 
