@@ -1,30 +1,80 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { gzipSync, strToU8 } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import App from './App';
-import { decompressDictionary } from './data/loadDictionary';
+import { decompressDictionary, type DictionaryWord } from './data/loadDictionary';
+
+const mockWords: DictionaryWord[] = [
+  {
+    headword: 'λέγω',
+    plain: 'λεγω',
+    entries: [
+      {
+        grammar: '<acronym title="futurum, būsimasis laikas">fut.</acronym> λέξω',
+        description: '<span class="r1">1.</span> kalbėti',
+      },
+      {
+        grammar: '<acronym title="futurum, būsimasis laikas">fut.</acronym> λέξω',
+        description: '<span class="r1">1.</span> rinkti',
+      },
+    ],
+  },
+  {
+    headword: 'λόγος',
+    plain: 'λογος',
+    entries: [{ grammar: 'ὁ', description: 'žodis, šneka' }],
+  },
+];
 
 describe('App', () => {
-  it('renders Lithuanian title and attribution', () => {
-    render(<App />);
+  it('renders Lithuanian home card and attribution when search is empty', () => {
+    render(<App initialWords={mockWords} />);
     expect(
       screen.getByRole('heading', { level: 1, name: /Senovės graikų–lietuvių žodynas/i }),
     ).toBeInTheDocument();
     expect(screen.getByText(/Mindaugas Strockis/i)).toBeInTheDocument();
+    expect(screen.getByText(/antraštinių žodžių/i)).toBeInTheDocument();
+  });
+
+  it('displays homonyms with superscript numbers and toggles acronym popover', () => {
+    render(<App initialWords={mockWords} />);
+    const input = screen.getByLabelText('Paieška žodyne');
+    fireEvent.change(input, { target: { value: 'λεγω' } });
+
+    expect(screen.getByText('kalbėti')).toBeInTheDocument();
+    expect(screen.getByText('rinkti')).toBeInTheDocument();
+    expect(screen.getByText('1', { selector: 'sup' })).toBeInTheDocument();
+    expect(screen.getByText('2', { selector: 'sup' })).toBeInTheDocument();
+
+    const abbr = screen.getAllByText('fut.')[0];
+    fireEvent.click(abbr);
+    expect(screen.getByText('futurum, būsimasis laikas')).toBeInTheDocument();
+  });
+
+  it('paginates results at 20 items with Rodyti daugiau button', () => {
+    const manyWords: DictionaryWord[] = Array.from({ length: 25 }, (_, i) => ({
+      headword: `αβγ${i}`,
+      plain: `αβγ${i}`,
+      entries: [{ description: `reikšmė ${i}` }],
+    }));
+
+    render(<App initialWords={manyWords} />);
+    fireEvent.change(screen.getByLabelText('Paieška žodyne'), {
+      target: { value: 'αβγ' },
+    });
+
+    expect(screen.getByText(/Rasta atitikmenų:/i)).toHaveTextContent('25');
+    expect(screen.getAllByRole('listitem')).toHaveLength(20);
+
+    const loadMoreBtn = screen.getByRole('button', { name: /Rodyti daugiau \(dar 5\)/i });
+    fireEvent.click(loadMoreBtn);
+    expect(screen.getAllByRole('listitem')).toHaveLength(25);
   });
 });
 
 describe('decompressDictionary', () => {
   it('decompresses gzipped dictionary JSON', () => {
-    const sample = [
-      {
-        headword: 'λόγος',
-        plain: 'λογος',
-        entries: [{ grammar: 'ὁ', description: 'žodis, šneka' }],
-      },
-    ];
-    const compressed = gzipSync(strToU8(JSON.stringify(sample)));
-    const result = decompressDictionary(compressed);
-    expect(result).toEqual(sample);
+    const compressed = gzipSync(strToU8(JSON.stringify(mockWords)));
+    expect(decompressDictionary(compressed)).toEqual(mockWords);
   });
 });

@@ -1,0 +1,96 @@
+import { describe, expect, it } from 'vitest';
+import type { DictionaryWord } from '../data/loadDictionary';
+import {
+  buildSearchIndex,
+  extractGrammarForms,
+  normalizeGreekPlain,
+  searchDictionary,
+} from './searchDictionary';
+
+describe('normalizeGreekPlain', () => {
+  it('strips polytonic accents, breathings, and iota subscript', () => {
+    expect(normalizeGreekPlain('λέγω')).toBe('λεγω');
+    expect(normalizeGreekPlain('ᾄδω')).toBe('αδω');
+    expect(normalizeGreekPlain('Ἀθήνη')).toBe('αθηνη');
+  });
+});
+
+describe('extractGrammarForms', () => {
+  it('extracts Greek tokens outside acronym tags and articles', () => {
+    const html =
+      '<acronym title="futurum">fut.</acronym> λέξω, ἐρῶ, <acronym title="aoristus">aor.</acronym> εἶπον, ὁ';
+    expect(extractGrammarForms(html)).toEqual(['λέξω', 'ἐρῶ', 'εἶπον']);
+  });
+});
+
+describe('searchDictionary 4-tier ranking', () => {
+  const sample: DictionaryWord[] = [
+    {
+      headword: 'λόγος',
+      plain: 'λογος',
+      entries: [{ grammar: 'ὁ', description: 'žodis' }],
+    },
+    {
+      headword: 'λέγω',
+      plain: 'λεγω',
+      entries: [
+        {
+          grammar: '<acronym title="aor.">aor.</acronym> εἶπον, λέξω',
+          description: 'kalbėti',
+        },
+      ],
+    },
+    {
+      headword: 'εἶπον',
+      plain: 'ειπον',
+      entries: [{ description: 'žr. λέγω' }],
+    },
+    {
+      headword: 'εἰπόμην',
+      plain: 'ειπομην',
+      entries: [{ description: 'test' }],
+    },
+    {
+      headword: 'λέγων',
+      plain: 'λεγων',
+      entries: [{ grammar: 'οντος', description: 'sakantis' }],
+    },
+  ];
+
+  const index = buildSearchIndex(sample);
+
+  it('ranks exact base > exact form > plain base > plain form', () => {
+    // Querying εἶπον: exact base 'εἶπον' first, then exact form 'λέγω' (has εἶπον)
+    const exactResults = searchDictionary(index, 'εἶπον').map((w) => w.headword);
+    expect(exactResults).toEqual(['εἶπον', 'λέγω']);
+
+    // Querying plain 'λεγ': plain base prefix ('λέγω', 'λέγων')
+    const plainBase = searchDictionary(index, 'λεγ').map((w) => w.headword);
+    expect(plainBase).toEqual(['λέγω', 'λέγων']);
+
+    // Querying plain 'λεξ': matches 'λέγω' via supplementary form 'λέξω' (tier 4)
+    const plainForm = searchDictionary(index, 'λεξ').map((w) => w.headword);
+    expect(plainForm).toEqual(['λέγω']);
+  });
+
+  it('places plain base match ahead of plain supplementary form match', () => {
+    const custom: DictionaryWord[] = [
+      {
+        headword: 'ἄλλος',
+        plain: 'αλλος',
+        entries: [{ grammar: 'καλός', description: 'kitas' }],
+      },
+      {
+        headword: 'καλός',
+        plain: 'καλος',
+        entries: [{ description: 'gražus' }],
+      },
+    ];
+    const customIndex = buildSearchIndex(custom);
+    // Plain query 'καλ' matches 'καλός' as plain base (tier 3) and 'ἄλλος' as plain form (tier 4)
+    expect(searchDictionary(customIndex, 'καλ').map((w) => w.headword)).toEqual([
+      'καλός',
+      'ἄλλος',
+    ]);
+  });
+});
