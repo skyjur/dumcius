@@ -179,9 +179,10 @@ body {
 }
 
 .kb-diacritic-key {
-  min-height: 2.35rem;
+  min-height: 2.5rem;
   max-width: 3.4rem;
-  font-size: 1.15rem;
+  font-size: 2.3rem;
+  line-height: 1;
   background-color: #fff8fb;
   border-color: rgba(120, 0, 63, 0.28);
 }
