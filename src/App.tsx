@@ -1,13 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
 import { GreekKeyboard } from './components/GreekKeyboard';
 import { RichText } from './components/RichText';
-import { fetchDictionary, type DictionaryWord } from './data/loadDictionary';
+import {
+  fetchDictionary,
+  fetchPrecompiledIndex,
+  type DictionaryWord,
+} from './data/loadDictionary';
 import {
   buildSearchIndex,
   getAvailableDiacritics,
   getAvailableNextLetters,
+  hydrateSearchIndex,
   searchDictionary,
   splitGreekUnits,
+  type PrecompiledSearchIndex,
   type SearchIndex,
 } from './search/searchDictionary';
 
@@ -17,6 +23,9 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
   const [words, setWords] = useState<DictionaryWord[] | null>(
     initialWords ?? null,
   );
+  const [precompiled, setPrecompiled] = useState<PrecompiledSearchIndex | null>(
+    null,
+  );
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
@@ -24,9 +33,15 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
   useEffect(() => {
     if (initialWords) return;
     let cancelled = false;
-    fetchDictionary()
-      .then((loaded) => {
-        if (!cancelled) setWords(loaded);
+    Promise.all([
+      fetchDictionary(),
+      fetchPrecompiledIndex().catch(() => null),
+    ])
+      .then(([loadedWords, loadedIndex]) => {
+        if (!cancelled) {
+          setPrecompiled(loadedIndex);
+          setWords(loadedWords);
+        }
       })
       .catch((err: unknown) => {
         if (!cancelled) {
@@ -40,10 +55,13 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
     };
   }, [initialWords]);
 
-  const index: SearchIndex = useMemo(
-    () => buildSearchIndex(words ?? []),
-    [words],
-  );
+  const index: SearchIndex = useMemo(() => {
+    if (!words) return buildSearchIndex([]);
+    if (precompiled && precompiled.items.length === words.length) {
+      return hydrateSearchIndex(words, precompiled);
+    }
+    return buildSearchIndex(words);
+  }, [words, precompiled]);
 
   const trimmedQuery = query.trim();
 

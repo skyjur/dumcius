@@ -17,4 +17,11 @@
    gzip -c -9 ekalba_gr_lt_minimal.json > public/data/ekalba_gr_lt_minimal.json.gz
    ```
 
+3. **Paieškos ir klaviatūros indekso prekompiliavimas** (`build_search_index.py`):
+   ```bash
+   python3 pipelines/build_search_index.py \
+     --input public/data/ekalba_gr_lt_minimal.json.gz \
+     --out public/data/ekalba_gr_lt_index.json.gz
+   ```
+
 Pilnas neapdorotas žodyno eksportas (22 803 įrašai) taip pat saugomas archyve `data/ekalba_gr_lt.jsonl.zip`.

@@ -10,7 +10,11 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'data/ekalba_gr_lt_minimal.json.gz'],
+      includeAssets: [
+        'favicon.svg',
+        'data/ekalba_gr_lt_minimal.json.gz',
+        'data/ekalba_gr_lt_index.json.gz',
+      ],
       manifest: {
         name: 'Senovės graikų–lietuvių žodynas',
         short_name: 'Graikų žodynas',

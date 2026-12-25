@@ -5,8 +5,10 @@ import {
   extractGrammarForms,
   getAvailableDiacritics,
   getAvailableNextLetters,
+  hydrateSearchIndex,
   normalizeGreekPlain,
   searchDictionary,
+  type PrecompiledSearchIndex,
 } from './searchDictionary';
 
 describe('normalizeGreekPlain', () => {
@@ -164,6 +166,42 @@ describe('composable diacritic narrowing & subset matching', () => {
     expect(getAvailableDiacritics(index, 'ὼ')).toEqual(new Set(['\u0345']));
     expect(getAvailableDiacritics(index, 'ῲ')).toEqual(new Set());
     expect(getAvailableDiacritics(index, 'ὠθ')).toEqual(new Set());
+  });
+
+  it('hydrates a precompiled index identically to buildSearchIndex', () => {
+    const precompiled: PrecompiledSearchIndex = {
+      items: [
+        ['ως', [8, 0], [], [], []],
+        ['ω', [40], [], [], []],
+        ['ωθεω', [1, 0, 4, 0], [], [], []],
+      ],
+      trie: [
+        0,
+        [],
+        [],
+        {
+          ω: [
+            41,
+            [0, 1, 2],
+            [],
+            {
+              ς: [0, [0], [], {}],
+              θ: [0, [2], [], { ε: [4, [2], [], { ω: [0, [2], [], {}] }] }],
+            },
+          ],
+        },
+      ],
+    };
+
+    const hydrated = hydrateSearchIndex(sample, precompiled);
+    expect(searchDictionary(hydrated, 'ὼ').map((w) => w.headword)).toEqual([
+      'ῲ',
+      'ὼς',
+    ]);
+    expect(getAvailableNextLetters(hydrated, 'ω')).toEqual(new Set(['ς', 'θ']));
+    expect(getAvailableDiacritics(hydrated, 'ω')).toEqual(
+      new Set(['\u0300', '\u0345', '\u0313']),
+    );
   });
 });
 
