@@ -101,38 +101,6 @@ describe('App', () => {
     fireEvent.click(backspaceKey);
     expect(input.value).toBe('λ');
   });
-
-  it('shows available diacritic variants above keyboard and replaces last letter on click', () => {
-    const wordsWithDiacritics: DictionaryWord[] = [
-      ...mockWords,
-      {
-        headword: 'ὠθέω',
-        plain: 'ωθεω',
-        entries: [{ description: 'stumti' }],
-      },
-    ];
-    render(<App initialWords={wordsWithDiacritics} />);
-    const input = screen.getByLabelText('Paieška žodyne') as HTMLInputElement;
-
-    expect(
-      screen.queryByRole('group', { name: 'Diakritiniai ženklai' }),
-    ).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'ω' }));
-    expect(input.value).toBe('ω');
-
-    const diacriticGroup = screen.getByRole('group', {
-      name: 'Diakritiniai ženklai',
-    });
-    expect(diacriticGroup).toBeInTheDocument();
-
-    const variantBtn = screen.getByRole('button', { name: 'ὠ' });
-    fireEvent.click(variantBtn);
-    expect(input.value).toBe('ὠ');
-    expect(
-      screen.queryByRole('group', { name: 'Diakritiniai ženklai' }),
-    ).not.toBeInTheDocument();
-  });
 });
 
 describe('decompressDictionary', () => {

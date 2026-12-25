@@ -4,10 +4,8 @@ import { RichText } from './components/RichText';
 import { fetchDictionary, type DictionaryWord } from './data/loadDictionary';
 import {
   buildSearchIndex,
-  getAvailableDiacriticVariants,
   getAvailableNextLetters,
   searchDictionary,
-  splitGreekUnits,
   type IndexedWord,
 } from './search/searchDictionary';
 
@@ -54,11 +52,6 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
 
   const enabledLetters = useMemo(
     () => getAvailableNextLetters(index, query),
-    [index, query],
-  );
-
-  const diacriticVariants = useMemo(
-    () => getAvailableDiacriticVariants(index, query),
     [index, query],
   );
 
@@ -214,18 +207,9 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
       <div className="keyboard-dock">
         <GreekKeyboard
           enabledLetters={enabledLetters}
-          diacriticVariants={diacriticVariants}
           canBackspace={query.length > 0}
           onAppend={(letter) => handleQueryChange(query + letter)}
-          onReplaceLast={(letter) => {
-            const units = splitGreekUnits(query);
-            if (units.length === 0) return;
-            handleQueryChange(units.slice(0, -1).join('') + letter);
-          }}
-          onBackspace={() => {
-            const units = splitGreekUnits(query);
-            handleQueryChange(units.slice(0, -1).join(''));
-          }}
+          onBackspace={() => handleQueryChange(query.slice(0, -1))}
         />
       </div>
     </div>
