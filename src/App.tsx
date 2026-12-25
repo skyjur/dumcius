@@ -136,6 +136,18 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
               Iš viso žodyne: <strong>{words.length.toLocaleString('lt-LT')}</strong>{' '}
               antraštinių žodžių.
             </p>
+            <p className="home-attribution">
+              Alternatyvi programėlė žodyno, prieinamo{' '}
+              <a
+                href="https://ekalba.lt/graiku-lietuviu-kalbu-zodynas/"
+                target="_blank"
+                rel="noreferrer"
+              >
+                ekalba.lt
+              </a>
+              , kurio originalą parengė Mindaugas Strockis, Inga Šedbaraitė ir kt.
+              (VU Filologijos fakultetas).
+            </p>
           </section>
         )}
 
@@ -203,19 +215,6 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
           </section>
         )}
       </main>
-
-      <footer className="app-footer">
-        Alternatyvi programėlė žodyno, prieinamo{' '}
-        <a
-          href="https://ekalba.lt/graiku-lietuviu-kalbu-zodynas/"
-          target="_blank"
-          rel="noreferrer"
-        >
-          ekalba.lt
-        </a>
-        , kurio originalą parengė Mindaugas Strockis, Inga Šedbaraitė ir kt.
-        (VU Filologijos fakultetas).
-      </footer>
 
       {showKeyboard && (
         <div className="keyboard-dock">

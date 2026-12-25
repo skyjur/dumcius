@@ -220,6 +220,16 @@ body {
   font-size: 0.92rem;
 }
 
+.home-attribution {
+  margin: 0.85rem 0 0;
+  color: var(--vu-muted);
+  font-size: 0.84rem;
+}
+
+.home-attribution a {
+  color: var(--vu-cherry);
+}
+
 .greek-sample {
   font-family: 'Noto Serif', 'Palatino Linotype', Georgia, serif;
   font-weight: 700;
@@ -341,19 +351,6 @@ body {
 
 .load-more-btn:hover {
   background-color: var(--vu-cherry-dark);
-}
-
-.app-footer {
-  border-top: 1px solid var(--vu-border);
-  background-color: var(--vu-surface);
-  padding: 1rem;
-  text-align: center;
-  font-size: 0.85rem;
-  color: var(--vu-muted);
-}
-
-.app-footer a {
-  color: var(--vu-cherry);
 }
 
 @media (min-width: 640px) {
