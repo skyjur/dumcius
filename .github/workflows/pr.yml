@@ -1,0 +1,36 @@
+name: PR Checks and Surge Preview
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  test-and-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+        env:
+          VITE_BASE_PATH: /
+
+      - name: Deploy preview to Surge
+        if: ${{ secrets.SURGE_LOGIN != '' && secrets.SURGE_TOKEN != '' }}
+        env:
+          SURGE_LOGIN: ${{ secrets.SURGE_LOGIN }}
+          SURGE_TOKEN: ${{ secrets.SURGE_TOKEN }}
+        run: |
+          DOMAIN="dumcius-pr-${{ github.event.pull_request.number }}.surge.sh"
+          npx surge --project ./dist --domain "$DOMAIN"
+          echo "Preview deployed to https://$DOMAIN"
