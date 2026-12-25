@@ -180,22 +180,26 @@ body {
 
 .kb-diacritic-key {
   min-height: 2.35rem;
+  height: 2.35rem;
   max-width: 3.4rem;
+  padding: 0;
+  overflow: hidden;
   background-color: #fff8fb;
   border-color: rgba(120, 0, 63, 0.28);
 }
 
-.kb-diacritic-svg {
-  width: 1.5rem;
-  height: 1.5rem;
-  display: block;
+.kb-diacritic-mark {
+  display: inline-block;
+  font-size: 1.85rem;
+  line-height: 1;
 }
 
-.kb-diacritic-glyph {
-  font-family: 'Noto Serif', 'Palatino Linotype', Georgia, serif;
-  font-size: 26px;
-  font-weight: 700;
-  fill: currentColor;
+.kb-diacritic-mark--top {
+  transform: translateY(0.32em);
+}
+
+.kb-diacritic-mark--bottom {
+  transform: translateY(-0.35em);
 }
 
 .app-main {

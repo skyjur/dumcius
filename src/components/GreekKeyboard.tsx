@@ -7,15 +7,15 @@ const GREEK_ROWS: string[][] = [
 const GREEK_DIACRITICS: {
   mark: string;
   glyph: string;
-  y: number;
+  position: 'top' | 'bottom';
   label: string;
 }[] = [
-  { mark: '\u0313', glyph: '᾿', y: 26, label: 'Švelnusis alsavimas' },
-  { mark: '\u0314', glyph: '῾', y: 26, label: 'Šiurkštusis alsavimas' },
-  { mark: '\u0301', glyph: '΄', y: 26, label: 'Dešininis kirtis' },
-  { mark: '\u0300', glyph: '`', y: 26, label: 'Kairinis kirtis' },
-  { mark: '\u0342', glyph: '῀', y: 26, label: 'Riestinis kirtis' },
-  { mark: '\u0345', glyph: 'ͺ', y: 10, label: 'Iota subscriptum' },
+  { mark: '\u0313', glyph: '᾿', position: 'top', label: 'Švelnusis alsavimas' },
+  { mark: '\u0314', glyph: '῾', position: 'top', label: 'Šiurkštusis alsavimas' },
+  { mark: '\u0301', glyph: '΄', position: 'top', label: 'Dešininis kirtis' },
+  { mark: '\u0300', glyph: '`', position: 'top', label: 'Kairinis kirtis' },
+  { mark: '\u0342', glyph: '῀', position: 'top', label: 'Riestinis kirtis' },
+  { mark: '\u0345', glyph: 'ͺ', position: 'bottom', label: 'Iota subscriptum' },
 ];
 
 interface GreekKeyboardProps {
@@ -46,7 +46,7 @@ export function GreekKeyboard({
         role="group"
         aria-label="Diakritiniai ženklai"
       >
-        {GREEK_DIACRITICS.map(({ mark, glyph, y, label }) => (
+        {GREEK_DIACRITICS.map(({ mark, glyph, position, label }) => (
           <button
             key={mark}
             type="button"
@@ -57,20 +57,12 @@ export function GreekKeyboard({
             aria-label={label}
             title={label}
           >
-            <svg
-              className="kb-diacritic-svg"
-              viewBox="0 0 24 24"
+            <span
+              className={`kb-diacritic-mark kb-diacritic-mark--${position}`}
               aria-hidden="true"
             >
-              <text
-                x="12"
-                y={y}
-                textAnchor="middle"
-                className="kb-diacritic-glyph"
-              >
-                {glyph}
-              </text>
-            </svg>
+              {glyph}
+            </span>
           </button>
         ))}
       </div>
