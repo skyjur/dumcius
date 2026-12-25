@@ -3,6 +3,7 @@ import type { DictionaryWord } from '../data/loadDictionary';
 import {
   buildSearchIndex,
   extractGrammarForms,
+  getAvailableNextLetters,
   normalizeGreekPlain,
   searchDictionary,
 } from './searchDictionary';
@@ -94,3 +95,27 @@ describe('searchDictionary 4-tier ranking', () => {
     ]);
   });
 });
+
+describe('getAvailableNextLetters', () => {
+  const sample: DictionaryWord[] = [
+    {
+      headword: 'λόγος',
+      plain: 'λογος',
+      entries: [{ grammar: 'ὁ', description: 'žodis' }],
+    },
+    {
+      headword: 'λέγω',
+      plain: 'λεγω',
+      entries: [{ grammar: 'εἶπον', description: 'kalbėti' }],
+    },
+  ];
+  const index = buildSearchIndex(sample);
+
+  it('returns only valid next letters for empty and non-empty prefixes', () => {
+    expect(getAvailableNextLetters(index, '')).toEqual(new Set(['λ', 'ε']));
+    expect(getAvailableNextLetters(index, 'λ')).toEqual(new Set(['ο', 'ε']));
+    expect(getAvailableNextLetters(index, 'λέ')).toEqual(new Set(['γ']));
+    expect(getAvailableNextLetters(index, 'ζ')).toEqual(new Set());
+  });
+});
+

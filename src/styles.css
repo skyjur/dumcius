@@ -71,7 +71,7 @@ body {
 
 .search-box input {
   width: 100%;
-  padding: 0.7rem 2.5rem 0.7rem 0.9rem;
+  padding: 0.7rem 4.6rem 0.7rem 0.9rem;
   font-size: 1rem;
   font-family: inherit;
   border: 2px solid transparent;
@@ -85,23 +85,85 @@ body {
   border-color: var(--vu-red);
 }
 
-.clear-btn {
+.search-actions {
   position: absolute;
-  right: 0.45rem;
+  right: 0.35rem;
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+}
+
+.icon-btn {
   width: 2rem;
   height: 2rem;
   border: none;
   background: transparent;
   color: var(--vu-muted);
-  font-size: 1.35rem;
+  font-size: 1.2rem;
   line-height: 1;
   cursor: pointer;
-  border-radius: 50%;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
-.clear-btn:hover {
+.icon-btn:hover {
   background-color: var(--vu-surface);
   color: var(--vu-cherry);
+}
+
+.kb-toggle.active {
+  background-color: rgba(120, 0, 63, 0.12);
+  color: var(--vu-cherry);
+}
+
+.greek-keyboard {
+  margin-top: 0.6rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  user-select: none;
+}
+
+.kb-row {
+  display: flex;
+  justify-content: center;
+  gap: 0.3rem;
+}
+
+.kb-key {
+  flex: 1 1 0;
+  max-width: 2.6rem;
+  min-height: 2.4rem;
+  padding: 0.25rem 0;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 6px;
+  background-color: rgba(255, 255, 255, 0.95);
+  color: var(--vu-cherry);
+  font-family: 'Noto Serif', 'Palatino Linotype', Georgia, serif;
+  font-size: 1.05rem;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.kb-key:active:not(:disabled) {
+  background-color: #f3dce7;
+  transform: scale(0.96);
+}
+
+.kb-key:disabled {
+  opacity: 0.32;
+  cursor: not-allowed;
+  color: var(--vu-muted);
+}
+
+.kb-backspace {
+  flex: 1.4 1 0;
+  max-width: 3.6rem;
+  font-family: system-ui, sans-serif;
+  background-color: rgba(255, 255, 255, 0.85);
 }
 
 .app-main {

@@ -70,6 +70,37 @@ describe('App', () => {
     fireEvent.click(loadMoreBtn);
     expect(screen.getAllByRole('listitem')).toHaveLength(25);
   });
+
+  it('appends letters from Greek keyboard, disables dead-end keys, and supports backspace', () => {
+    render(<App initialWords={mockWords} />);
+    const input = screen.getByLabelText('Paieška žodyne') as HTMLInputElement;
+
+    const lambdaKey = screen.getByRole('button', { name: 'λ' });
+    const alphaKey = screen.getByRole('button', { name: 'α' });
+    const backspaceKey = screen.getByRole('button', {
+      name: 'Ištrinti paskutinę raidę',
+    });
+
+    expect(lambdaKey).toBeEnabled();
+    expect(alphaKey).toBeDisabled();
+    expect(backspaceKey).toBeDisabled();
+
+    fireEvent.click(lambdaKey);
+    expect(input.value).toBe('λ');
+    expect(backspaceKey).toBeEnabled();
+
+    // After 'λ', 'ε' (λέγω, λέξω) and 'ο' (λόγος) are enabled; 'α' stays disabled
+    expect(screen.getByRole('button', { name: 'ε' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'ο' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'α' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'ε' }));
+    expect(input.value).toBe('λε');
+    expect(screen.getByText('kalbėti')).toBeInTheDocument();
+
+    fireEvent.click(backspaceKey);
+    expect(input.value).toBe('λ');
+  });
 });
 
 describe('decompressDictionary', () => {

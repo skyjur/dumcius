@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
+import { GreekKeyboard } from './components/GreekKeyboard';
 import { RichText } from './components/RichText';
 import { fetchDictionary, type DictionaryWord } from './data/loadDictionary';
 import {
   buildSearchIndex,
+  getAvailableNextLetters,
   searchDictionary,
   type IndexedWord,
 } from './search/searchDictionary';
@@ -16,6 +18,7 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [showKeyboard, setShowKeyboard] = useState(true);
 
   useEffect(() => {
     if (initialWords) return;
@@ -48,6 +51,11 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
     return searchDictionary(index, trimmedQuery);
   }, [index, trimmedQuery]);
 
+  const enabledLetters = useMemo(
+    () => getAvailableNextLetters(index, query),
+    [index, query],
+  );
+
   const visibleResults = results.slice(0, visibleCount);
   const remaining = Math.max(0, results.length - visibleCount);
 
@@ -76,17 +84,38 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
               spellCheck={false}
               disabled={!words && !error}
             />
-            {query && (
+            <div className="search-actions">
+              {query && (
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => handleQueryChange('')}
+                  aria-label="Išvalyti paiešką"
+                >
+                  ×
+                </button>
+              )}
               <button
                 type="button"
-                className="clear-btn"
-                onClick={() => handleQueryChange('')}
-                aria-label="Išvalyti paiešką"
+                className={`icon-btn kb-toggle${showKeyboard ? ' active' : ''}`}
+                onClick={() => setShowKeyboard((s) => !s)}
+                aria-label="Rodyti arba slėpti graikišką klaviatūrą"
+                aria-pressed={showKeyboard}
+                title="Graikiška klaviatūra"
               >
-                ×
+                ⌨
               </button>
-            )}
+            </div>
           </div>
+
+          {showKeyboard && (
+            <GreekKeyboard
+              enabledLetters={enabledLetters}
+              canBackspace={query.length > 0}
+              onAppend={(letter) => handleQueryChange(query + letter)}
+              onBackspace={() => handleQueryChange(query.slice(0, -1))}
+            />
+          )}
         </div>
       </header>
 

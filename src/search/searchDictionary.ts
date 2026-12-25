@@ -136,3 +136,35 @@ export function searchDictionary(
     ...tier4PlainFormPrefix,
   ];
 }
+
+/**
+ * Compute the set of next Greek letters (lowercase, unaccented) that yield
+ * at least one dictionary match when appended to the current query.
+ */
+export function getAvailableNextLetters(
+  index: IndexedWord[],
+  rawQuery: string,
+): Set<string> {
+  const enabled = new Set<string>();
+  if (index.length === 0) return enabled;
+
+  const queryPlain = normalizeGreekPlain(rawQuery);
+  const nextIdx = queryPlain.length;
+
+  for (const item of index) {
+    if (
+      item.plainLower.length > nextIdx &&
+      item.plainLower.startsWith(queryPlain)
+    ) {
+      enabled.add(item.plainLower[nextIdx]);
+    }
+    for (const form of item.formsPlainLower) {
+      if (form.length > nextIdx && form.startsWith(queryPlain)) {
+        enabled.add(form[nextIdx]);
+      }
+    }
+  }
+
+  return enabled;
+}
+
