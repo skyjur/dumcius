@@ -107,19 +107,10 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
               </button>
             </div>
           </div>
-
-          {showKeyboard && (
-            <GreekKeyboard
-              enabledLetters={enabledLetters}
-              canBackspace={query.length > 0}
-              onAppend={(letter) => handleQueryChange(query + letter)}
-              onBackspace={() => handleQueryChange(query.slice(0, -1))}
-            />
-          )}
         </div>
       </header>
 
-      <main className="app-main">
+      <main className={trimmedQuery ? 'app-main' : 'app-main app-main--home'}>
         {error && (
           <div className="status-card status-error" role="alert">
             {error}
@@ -225,6 +216,18 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
         , kurio originalą parengė Mindaugas Strockis, Inga Šedbaraitė ir kt.
         (VU Filologijos fakultetas).
       </footer>
+
+      {showKeyboard && (
+        <div className="keyboard-dock">
+          <GreekKeyboard
+            enabledLetters={enabledLetters}
+            canBackspace={query.length > 0}
+            onAppend={(letter) => handleQueryChange(query + letter)}
+            onBackspace={() => handleQueryChange(query.slice(0, -1))}
+            onHide={() => setShowKeyboard(false)}
+          />
+        </div>
+      )}
     </div>
   );
 }
