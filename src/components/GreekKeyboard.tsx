@@ -1,90 +1,21 @@
-import type { ReactNode } from 'react';
-
 const GREEK_ROWS: string[][] = [
   ['ς', 'ε', 'ρ', 'τ', 'υ', 'θ', 'ι', 'ο', 'π'],
   ['α', 'σ', 'δ', 'φ', 'γ', 'η', 'ξ', 'κ', 'λ'],
   ['ζ', 'χ', 'ψ', 'ω', 'β', 'ν', 'μ'],
 ];
 
-const GREEK_DIACRITICS: { mark: string; label: string; icon: ReactNode }[] = [
-  {
-    mark: '\u0313',
-    label: 'Švelnusis alsavimas',
-    icon: (
-      <path
-        d="M9.5 6.5c3.4.5 5.2 2.8 5.2 5.5s-1.8 5-5.2 5.5"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.6"
-        strokeLinecap="round"
-      />
-    ),
-  },
-  {
-    mark: '\u0314',
-    label: 'Šiurkštusis alsavimas',
-    icon: (
-      <path
-        d="M14.5 6.5c-3.4.5-5.2 2.8-5.2 5.5s1.8 5 5.2 5.5"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.6"
-        strokeLinecap="round"
-      />
-    ),
-  },
-  {
-    mark: '\u0301',
-    label: 'Dešininis kirtis',
-    icon: (
-      <path
-        d="M15.5 6L8.5 18"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.6"
-        strokeLinecap="round"
-      />
-    ),
-  },
-  {
-    mark: '\u0300',
-    label: 'Kairinis kirtis',
-    icon: (
-      <path
-        d="M8.5 6l7 12"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.6"
-        strokeLinecap="round"
-      />
-    ),
-  },
-  {
-    mark: '\u0342',
-    label: 'Riestinis kirtis',
-    icon: (
-      <path
-        d="M5 13.5c2-3.5 4.5-3.5 7-1.5s5 2 7-1.5"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.5"
-        strokeLinecap="round"
-      />
-    ),
-  },
-  {
-    mark: '\u0345',
-    label: 'Iota subscriptum',
-    icon: (
-      <path
-        d="M11 5.5v10.2c0 1.8 1.2 2.8 3 2.8"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.6"
-        strokeLinecap="round"
-      />
-    ),
-  },
+const GREEK_DIACRITICS: {
+  mark: string;
+  glyph: string;
+  y: number;
+  label: string;
+}[] = [
+  { mark: '\u0313', glyph: '᾿', y: 26, label: 'Švelnusis alsavimas' },
+  { mark: '\u0314', glyph: '῾', y: 26, label: 'Šiurkštusis alsavimas' },
+  { mark: '\u0301', glyph: '΄', y: 26, label: 'Dešininis kirtis' },
+  { mark: '\u0300', glyph: '`', y: 26, label: 'Kairinis kirtis' },
+  { mark: '\u0342', glyph: '῀', y: 26, label: 'Riestinis kirtis' },
+  { mark: '\u0345', glyph: 'ͺ', y: 10, label: 'Iota subscriptum' },
 ];
 
 interface GreekKeyboardProps {
@@ -115,7 +46,7 @@ export function GreekKeyboard({
         role="group"
         aria-label="Diakritiniai ženklai"
       >
-        {GREEK_DIACRITICS.map(({ mark, label, icon }) => (
+        {GREEK_DIACRITICS.map(({ mark, glyph, y, label }) => (
           <button
             key={mark}
             type="button"
@@ -131,7 +62,14 @@ export function GreekKeyboard({
               viewBox="0 0 24 24"
               aria-hidden="true"
             >
-              {icon}
+              <text
+                x="12"
+                y={y}
+                textAnchor="middle"
+                className="kb-diacritic-glyph"
+              >
+                {glyph}
+              </text>
             </svg>
           </button>
         ))}

@@ -186,9 +186,16 @@ body {
 }
 
 .kb-diacritic-svg {
-  width: 1.4rem;
-  height: 1.4rem;
+  width: 1.5rem;
+  height: 1.5rem;
   display: block;
+}
+
+.kb-diacritic-glyph {
+  font-family: 'Noto Serif', 'Palatino Linotype', Georgia, serif;
+  font-size: 26px;
+  font-weight: 700;
+  fill: currentColor;
 }
 
 .app-main {
