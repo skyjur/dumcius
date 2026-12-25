@@ -8,7 +8,7 @@ import {
   getAvailableNextLetters,
   searchDictionary,
   splitGreekUnits,
-  type IndexedWord,
+  type SearchIndex,
 } from './search/searchDictionary';
 
 const PAGE_SIZE = 20;
@@ -40,15 +40,15 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
     };
   }, [initialWords]);
 
-  const index: IndexedWord[] = useMemo(
-    () => (words ? buildSearchIndex(words) : []),
+  const index: SearchIndex = useMemo(
+    () => buildSearchIndex(words ?? []),
     [words],
   );
 
   const trimmedQuery = query.trim();
 
   const results = useMemo(() => {
-    if (!trimmedQuery || index.length === 0) return [];
+    if (!trimmedQuery || index.items.length === 0) return [];
     return searchDictionary(index, trimmedQuery);
   }, [index, trimmedQuery]);
 

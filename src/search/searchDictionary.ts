@@ -3,14 +3,55 @@ import type { DictionaryWord } from '../data/loadDictionary';
 export interface IndexedWord {
   word: DictionaryWord;
   headwordLower: string;
-  headwordUnits: string[];
   plainLower: string;
+  headwordMarks: number[];
   formsLower: string[];
-  formsUnits: string[][];
   formsPlainLower: string[];
+  formsMarks: number[][];
+}
+
+export interface TrieNode {
+  children: Map<string, TrieNode>;
+  charMarksMask: number;
+  headwordItemIds: number[];
+  formRefs: { itemId: number; formIdx: number }[];
+}
+
+export interface SearchIndex {
+  items: IndexedWord[];
+  root: TrieNode;
 }
 
 const ARTICLES = new Set(['ὁ', 'ἡ', 'τό', 'οἱ', 'αἱ', 'τά', 'τοῦ', 'τῆς', 'τῶν']);
+
+const MARK_TO_BIT: Record<string, number> = {
+  '\u0313': 1 << 0,
+  '\u0314': 1 << 1,
+  '\u0301': 1 << 2,
+  '\u0300': 1 << 3,
+  '\u0342': 1 << 4,
+  '\u0345': 1 << 5,
+  '\u0308': 1 << 6,
+};
+
+const BIT_TO_MARK: [number, string][] = [
+  [1 << 0, '\u0313'],
+  [1 << 1, '\u0314'],
+  [1 << 2, '\u0301'],
+  [1 << 3, '\u0300'],
+  [1 << 4, '\u0342'],
+  [1 << 5, '\u0345'],
+  [1 << 6, '\u0308'],
+];
+
+function createTrieNode(): TrieNode {
+  return {
+    children: new Map(),
+    charMarksMask: 0,
+    headwordItemIds: [],
+    formRefs: [],
+  };
+}
 
 /**
  * Strip Greek polytonic diacritics (accents, breathings, iota subscript, etc.)
@@ -32,49 +73,42 @@ export function splitGreekUnits(text: string): string[] {
   return text.match(/[\s\S][\u0300-\u036f]*/g) ?? [];
 }
 
-const COMBINING_MARKS_RE = /[\u0300-\u036f]/g;
-
 /**
- * Decompose a single Greek character unit into its lowercase base letter
- * and its set of combining diacritic marks.
+ * Compute per-character plain string and diacritic bitmask array in a single NFD pass.
  */
-export function decomposeGreekUnit(unit: string): {
-  base: string;
-  marks: Set<string>;
+function parsePlainAndMarks(textLower: string): {
+  plain: string;
+  marks: number[];
 } {
-  const nfd = unit.normalize('NFD').toLowerCase();
-  const marks = new Set<string>();
-  const base = nfd.replace(COMBINING_MARKS_RE, (mark) => {
-    marks.add(mark);
-    return '';
-  });
-  return { base, marks };
+  const nfd = textLower.normalize('NFD');
+  let plain = '';
+  const marks: number[] = [];
+
+  for (let i = 0; i < nfd.length; i++) {
+    const ch = nfd[i];
+    const code = ch.charCodeAt(0);
+    if (code >= 0x0300 && code <= 0x036f) {
+      if (marks.length > 0) {
+        marks[marks.length - 1] |= MARK_TO_BIT[ch] ?? 0;
+      }
+    } else {
+      plain += ch;
+      marks.push(0);
+    }
+  }
+
+  return { plain, marks };
 }
 
-/**
- * Per-character prefix match with composable diacritic subset semantics:
- *   - Base letter must match (accent-insensitively).
- *   - Every diacritic mark present on the query character must be present
- *     on the word character (e.g. 'ω' matches ω/ὼ/ῲ; 'ὼ' matches ὼ/ῲ; 'ῲ' matches ῲ).
- */
-export function matchesGreekPrefix(
-  wordUnits: string[],
-  queryUnits: string[],
+function matchesMarksPrefix(
+  wordMarks: number[],
+  queryMarks: number[],
 ): boolean {
-  if (wordUnits.length < queryUnits.length) return false;
-  for (let i = 0; i < queryUnits.length; i++) {
-    const qUnit = queryUnits[i];
-    const wUnit = wordUnits[i];
-    if (wUnit === qUnit) continue;
-    const q = decomposeGreekUnit(qUnit);
-    if (q.marks.size === 0) {
-      if (normalizeGreekPlain(wUnit) !== q.base) return false;
-    } else {
-      const w = decomposeGreekUnit(wUnit);
-      if (w.base !== q.base) return false;
-      for (const mark of q.marks) {
-        if (!w.marks.has(mark)) return false;
-      }
+  if (wordMarks.length < queryMarks.length) return false;
+  for (let i = 0; i < queryMarks.length; i++) {
+    const qm = queryMarks[i];
+    if (qm !== 0 && (wordMarks[i] & qm) !== qm) {
+      return false;
     }
   }
   return true;
@@ -105,11 +139,21 @@ export function extractGrammarForms(grammarHtml: string): string[] {
   return forms;
 }
 
-export function buildSearchIndex(words: DictionaryWord[]): IndexedWord[] {
-  return words.map((word) => {
+export function buildSearchIndex(words: DictionaryWord[]): SearchIndex {
+  const root = createTrieNode();
+  const items: IndexedWord[] = new Array(words.length);
+
+  for (let itemId = 0; itemId < words.length; itemId++) {
+    const word = words[itemId];
+    const headwordLower = word.headword.toLowerCase();
+    const { plain: parsedPlain, marks: headwordMarks } =
+      parsePlainAndMarks(headwordLower);
+    const plainLower = word.plain ? word.plain.toLowerCase() : parsedPlain;
+
     const formSet = new Set<string>();
-    const formsUnits: string[][] = [];
+    const formsLower: string[] = [];
     const formsPlainLower: string[] = [];
+    const formsMarks: number[][] = [];
 
     for (const entry of word.entries) {
       if (!entry.grammar) continue;
@@ -117,23 +161,67 @@ export function buildSearchIndex(words: DictionaryWord[]): IndexedWord[] {
         const lower = form.toLowerCase();
         if (!formSet.has(lower)) {
           formSet.add(lower);
-          formsUnits.push(splitGreekUnits(lower));
-          formsPlainLower.push(normalizeGreekPlain(lower));
+          const parsedForm = parsePlainAndMarks(lower);
+          formsLower.push(lower);
+          formsPlainLower.push(parsedForm.plain);
+          formsMarks.push(parsedForm.marks);
         }
       }
     }
 
-    const headwordLower = word.headword.toLowerCase();
-    return {
+    items[itemId] = {
       word,
       headwordLower,
-      headwordUnits: splitGreekUnits(headwordLower),
-      plainLower: word.plain.toLowerCase(),
-      formsLower: Array.from(formSet),
-      formsUnits,
+      plainLower,
+      headwordMarks,
+      formsLower,
       formsPlainLower,
+      formsMarks,
     };
-  });
+
+    // Insert headword into Trie
+    let node = root;
+    for (let i = 0; i < plainLower.length; i++) {
+      const ch = plainLower[i];
+      let child = node.children.get(ch);
+      if (!child) {
+        child = createTrieNode();
+        node.children.set(ch, child);
+      }
+      node = child;
+      node.charMarksMask |= headwordMarks[i] ?? 0;
+      node.headwordItemIds.push(itemId);
+    }
+
+    // Insert grammar forms into Trie
+    for (let formIdx = 0; formIdx < formsPlainLower.length; formIdx++) {
+      const formPlain = formsPlainLower[formIdx];
+      const formMarks = formsMarks[formIdx];
+      let fNode = root;
+      for (let i = 0; i < formPlain.length; i++) {
+        const ch = formPlain[i];
+        let child = fNode.children.get(ch);
+        if (!child) {
+          child = createTrieNode();
+          fNode.children.set(ch, child);
+        }
+        fNode = child;
+        fNode.charMarksMask |= formMarks[i] ?? 0;
+        fNode.formRefs.push({ itemId, formIdx });
+      }
+    }
+  }
+
+  return { items, root };
+}
+
+function findTrieNode(root: TrieNode, plainPrefix: string): TrieNode | null {
+  let node: TrieNode | undefined = root;
+  for (let i = 0; i < plainPrefix.length; i++) {
+    node = node.children.get(plainPrefix[i]);
+    if (!node) return null;
+  }
+  return node;
 }
 
 /**
@@ -144,16 +232,25 @@ export function buildSearchIndex(words: DictionaryWord[]): IndexedWord[] {
  *   4. Per-character prefix match on supplementary grammar forms (exact plain first)
  */
 export function searchDictionary(
-  index: IndexedWord[],
+  index: SearchIndex,
   rawQuery: string,
 ): DictionaryWord[] {
   const query = rawQuery.trim().toLowerCase();
-  if (!query) return [];
+  if (!query || index.items.length === 0) return [];
 
-  const queryPlain = normalizeGreekPlain(query);
+  const { plain: queryPlain, marks: queryMarks } = parsePlainAndMarks(query);
   if (!queryPlain) return [];
 
-  const queryUnits = splitGreekUnits(query);
+  const node = findTrieNode(index.root, queryPlain);
+  if (!node) return [];
+
+  let hasQueryDiacritics = false;
+  for (let i = 0; i < queryMarks.length; i++) {
+    if (queryMarks[i] !== 0) {
+      hasQueryDiacritics = true;
+      break;
+    }
+  }
 
   const tier1ExactBase: DictionaryWord[] = [];
   const tier2ExactForm: DictionaryWord[] = [];
@@ -162,42 +259,50 @@ export function searchDictionary(
   const tier4PlainFormExact: DictionaryWord[] = [];
   const tier4PlainFormPrefix: DictionaryWord[] = [];
 
-  for (const item of index) {
+  const matchedItemIds = new Set<number>();
+
+  for (const itemId of node.headwordItemIds) {
+    const item = index.items[itemId];
     if (item.headwordLower === query) {
       tier1ExactBase.push(item.word);
+      matchedItemIds.add(itemId);
       continue;
     }
 
-    if (item.formsLower.includes(query)) {
-      tier2ExactForm.push(item.word);
-      continue;
-    }
-
-    if (matchesGreekPrefix(item.headwordUnits, queryUnits)) {
+    if (
+      !hasQueryDiacritics ||
+      matchesMarksPrefix(item.headwordMarks, queryMarks)
+    ) {
       if (item.plainLower === queryPlain) {
         tier3PlainBaseExact.push(item.word);
       } else {
         tier3PlainBasePrefix.push(item.word);
       }
+      matchedItemIds.add(itemId);
+    }
+  }
+
+  const formMatchedItemIds = new Set<number>();
+  for (const { itemId, formIdx } of node.formRefs) {
+    if (matchedItemIds.has(itemId) || formMatchedItemIds.has(itemId)) continue;
+    const item = index.items[itemId];
+
+    if (item.formsLower[formIdx] === query) {
+      tier2ExactForm.push(item.word);
+      formMatchedItemIds.add(itemId);
       continue;
     }
 
-    let matchedExactPlainForm = false;
-    let matchedPrefixForm = false;
-    for (let i = 0; i < item.formsUnits.length; i++) {
-      if (matchesGreekPrefix(item.formsUnits[i], queryUnits)) {
-        matchedPrefixForm = true;
-        if (item.formsPlainLower[i] === queryPlain) {
-          matchedExactPlainForm = true;
-          break;
-        }
+    if (
+      !hasQueryDiacritics ||
+      matchesMarksPrefix(item.formsMarks[formIdx], queryMarks)
+    ) {
+      if (item.formsPlainLower[formIdx] === queryPlain) {
+        tier4PlainFormExact.push(item.word);
+      } else {
+        tier4PlainFormPrefix.push(item.word);
       }
-    }
-
-    if (matchedExactPlainForm) {
-      tier4PlainFormExact.push(item.word);
-    } else if (matchedPrefixForm) {
-      tier4PlainFormPrefix.push(item.word);
+      formMatchedItemIds.add(itemId);
     }
   }
 
@@ -216,32 +321,58 @@ export function searchDictionary(
  * at least one dictionary match when appended to the current query.
  */
 export function getAvailableNextLetters(
-  index: IndexedWord[],
+  index: SearchIndex,
   rawQuery: string,
 ): Set<string> {
   const enabled = new Set<string>();
-  if (index.length === 0) return enabled;
+  if (index.items.length === 0) return enabled;
 
   const query = rawQuery.trim().toLowerCase();
-  const queryUnits = splitGreekUnits(query);
-  const nextIdx = queryUnits.length;
-
-  for (const item of index) {
-    if (
-      item.headwordUnits.length > nextIdx &&
-      matchesGreekPrefix(item.headwordUnits, queryUnits)
-    ) {
-      const nextChar = item.plainLower[nextIdx];
-      if (nextChar) enabled.add(nextChar);
+  if (!query) {
+    for (const ch of index.root.children.keys()) {
+      enabled.add(ch);
     }
-    for (let i = 0; i < item.formsUnits.length; i++) {
-      if (
-        item.formsUnits[i].length > nextIdx &&
-        matchesGreekPrefix(item.formsUnits[i], queryUnits)
-      ) {
-        const nextChar = item.formsPlainLower[i][nextIdx];
-        if (nextChar) enabled.add(nextChar);
-      }
+    return enabled;
+  }
+
+  const { plain: queryPlain, marks: queryMarks } = parsePlainAndMarks(query);
+  const node = findTrieNode(index.root, queryPlain);
+  if (!node) return enabled;
+
+  let hasQueryDiacritics = false;
+  for (let i = 0; i < queryMarks.length; i++) {
+    if (queryMarks[i] !== 0) {
+      hasQueryDiacritics = true;
+      break;
+    }
+  }
+
+  // Fast O(1) path when query has no diacritics
+  if (!hasQueryDiacritics) {
+    for (const ch of node.children.keys()) {
+      enabled.add(ch);
+    }
+    return enabled;
+  }
+
+  const nextIdx = queryPlain.length;
+  for (const itemId of node.headwordItemIds) {
+    const item = index.items[itemId];
+    if (
+      item.plainLower.length > nextIdx &&
+      matchesMarksPrefix(item.headwordMarks, queryMarks)
+    ) {
+      enabled.add(item.plainLower[nextIdx]);
+    }
+  }
+  for (const { itemId, formIdx } of node.formRefs) {
+    const item = index.items[itemId];
+    const formPlain = item.formsPlainLower[formIdx];
+    if (
+      formPlain.length > nextIdx &&
+      matchesMarksPrefix(item.formsMarks[formIdx], queryMarks)
+    ) {
+      enabled.add(formPlain[nextIdx]);
     }
   }
 
@@ -253,36 +384,57 @@ export function getAvailableNextLetters(
  * be composed onto the last typed character to match at least one dictionary word or form.
  */
 export function getAvailableDiacritics(
-  index: IndexedWord[],
+  index: SearchIndex,
   rawQuery: string,
 ): Set<string> {
   const available = new Set<string>();
-  if (index.length === 0 || !rawQuery || /\s$/.test(rawQuery)) return available;
+  if (index.items.length === 0 || !rawQuery || /\s$/.test(rawQuery)) {
+    return available;
+  }
 
   const query = rawQuery.trim().toLowerCase();
-  const queryUnits = splitGreekUnits(query);
-  if (queryUnits.length === 0) return available;
+  if (!query) return available;
 
-  const targetIdx = queryUnits.length - 1;
-  const { marks: existingMarks } = decomposeGreekUnit(queryUnits[targetIdx]);
+  const { plain: queryPlain, marks: queryMarks } = parsePlainAndMarks(query);
+  if (queryPlain.length === 0) return available;
 
-  const collectMarks = (wordUnits: string[]) => {
-    const { marks } = decomposeGreekUnit(wordUnits[targetIdx]);
-    for (const mark of marks) {
-      if (!existingMarks.has(mark)) {
-        available.add(mark);
+  const node = findTrieNode(index.root, queryPlain);
+  if (!node) return available;
+
+  let hasQueryDiacritics = false;
+  for (let i = 0; i < queryMarks.length; i++) {
+    if (queryMarks[i] !== 0) {
+      hasQueryDiacritics = true;
+      break;
+    }
+  }
+
+  const targetIdx = queryPlain.length - 1;
+  const existingMask = queryMarks[targetIdx] ?? 0;
+
+  let availableMask = 0;
+  if (!hasQueryDiacritics) {
+    // Fast O(1) path when query has no diacritics
+    availableMask = node.charMarksMask;
+  } else {
+    for (const itemId of node.headwordItemIds) {
+      const item = index.items[itemId];
+      if (matchesMarksPrefix(item.headwordMarks, queryMarks)) {
+        availableMask |= item.headwordMarks[targetIdx] & ~existingMask;
       }
     }
-  };
-
-  for (const item of index) {
-    if (matchesGreekPrefix(item.headwordUnits, queryUnits)) {
-      collectMarks(item.headwordUnits);
-    }
-    for (const formUnits of item.formsUnits) {
-      if (matchesGreekPrefix(formUnits, queryUnits)) {
-        collectMarks(formUnits);
+    for (const { itemId, formIdx } of node.formRefs) {
+      const item = index.items[itemId];
+      const formMarks = item.formsMarks[formIdx];
+      if (matchesMarksPrefix(formMarks, queryMarks)) {
+        availableMask |= formMarks[targetIdx] & ~existingMask;
       }
+    }
+  }
+
+  for (const [bit, mark] of BIT_TO_MARK) {
+    if ((availableMask & bit) !== 0) {
+      available.add(mark);
     }
   }
 
