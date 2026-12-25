@@ -5,13 +5,12 @@ const GREEK_ROWS: string[][] = [
 ];
 
 const GREEK_DIACRITICS: { mark: string; display: string; label: string }[] = [
-  { mark: '\u0313', display: '◌\u0313', label: 'Švelnusis alsavimas' },
-  { mark: '\u0314', display: '◌\u0314', label: 'Šiurkštusis alsavimas' },
-  { mark: '\u0301', display: '◌\u0301', label: 'Dešininis kirtis' },
-  { mark: '\u0300', display: '◌\u0300', label: 'Kairinis kirtis' },
-  { mark: '\u0342', display: '◌\u0342', label: 'Riestinis kirtis' },
-  { mark: '\u0345', display: '◌\u0345', label: 'Iota subscriptum' },
-  { mark: '\u0308', display: '◌\u0308', label: 'Dierezė' },
+  { mark: '\u0313', display: '᾿', label: 'Švelnusis alsavimas' },
+  { mark: '\u0314', display: '῾', label: 'Šiurkštusis alsavimas' },
+  { mark: '\u0301', display: '΄', label: 'Dešininis kirtis' },
+  { mark: '\u0300', display: '`', label: 'Kairinis kirtis' },
+  { mark: '\u0342', display: '῀', label: 'Riestinis kirtis' },
+  { mark: '\u0345', display: 'ͺ', label: 'Iota subscriptum' },
 ];
 
 interface GreekKeyboardProps {
