@@ -179,7 +179,7 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
                 {visibleResults.map((word) => {
                   const isHomonym = word.entries.length > 1;
                   return (
-                    <li key={word.headword} className="entry-card">
+                    <li key={word.headword} className="entry-item">
                       {word.entries.map((entry, idx) => (
                         <article
                           key={`${word.headword}-${idx}`}

@@ -264,7 +264,7 @@ body {
 }
 
 .results-summary {
-  margin: 0 0 0.75rem;
+  margin: 0 0 0.5rem;
   font-size: 0.9rem;
   color: var(--vu-muted);
 }
@@ -273,29 +273,27 @@ body {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
 }
 
-.entry-card {
-  background-color: #ffffff;
-  border: 1px solid var(--vu-border);
-  border-left: 4px solid var(--vu-cherry);
-  border-radius: 8px;
-  padding: 0.85rem 1rem;
+.entry-item {
+  padding: 0.55rem 0;
+  border-bottom: 1px solid var(--vu-border);
+}
+
+.entry-item:last-child {
+  border-bottom: none;
 }
 
 .sub-entry-divider {
-  margin-top: 0.75rem;
-  padding-top: 0.75rem;
+  margin-top: 0.45rem;
+  padding-top: 0.45rem;
   border-top: 1px dashed var(--vu-border);
 }
 
 .entry-head {
   font-family: 'Noto Serif', 'Palatino Linotype', Georgia, serif;
   font-size: 1.05rem;
-  margin-bottom: 0.3rem;
+  margin-bottom: 0.15rem;
   overflow-wrap: anywhere;
 }
 
