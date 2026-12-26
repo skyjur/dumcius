@@ -1,0 +1,51 @@
+name: Cleanup PR previews on Surge
+
+on:
+  pull_request:
+    branches: [main]
+    types: [closed]
+
+permissions:
+  contents: read
+
+jobs:
+  cleanup-previews:
+    name: Teardown PR preview deployments
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Teardown all Surge previews for this PR
+        env:
+          SURGE_TOKEN: ${{ secrets.SURGE_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]] || { echo "Invalid PR_NUMBER"; exit 1; }
+          if [[ -z "$SURGE_TOKEN" ]]; then
+            echo "Missing SURGE_TOKEN secret. Add it under Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+          # Strip ANSI escape codes and collect unique preview domains for this PR.
+          DOMAINS=$(
+            npx --yes surge@0.24.6 list \
+              | sed -E 's/\x1b\[[0-9;]*m//g' \
+              | grep -oE "dumcius-pr-${PR_NUMBER}-[0-9a-f]{7}\.surge\.sh" \
+              | sort -u \
+              || true
+          )
+
+          if [[ -z "$DOMAINS" ]]; then
+            echo "No Surge preview deployments found for PR #${PR_NUMBER}."
+            exit 0
+          fi
+
+          while IFS= read -r domain; do
+            echo "Tearing down ${domain}..."
+            npx --yes surge@0.24.6 teardown "$domain"
+          done <<< "$DOMAINS"
