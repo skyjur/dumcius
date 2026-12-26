@@ -16,8 +16,8 @@ export default defineConfig({
         'data/ekalba_gr_lt_index.json.gz',
       ],
       manifest: {
-        name: 'Senovės graikų–lietuvių žodynas',
-        short_name: 'Graikų žodynas',
+        name: 'Dumčius',
+        short_name: 'Dumčius',
         description: 'Senovės graikų–lietuvių kalbų morfologinis žodynas',
         theme_color: '#78003F',
         background_color: '#FFFFFF',
