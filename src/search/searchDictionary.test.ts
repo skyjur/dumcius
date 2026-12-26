@@ -205,3 +205,42 @@ describe('composable diacritic narrowing & subset matching', () => {
   });
 });
 
+describe('precomputed forms array indexing', () => {
+  it('uses word.forms instead of raw grammar tokens when precomputed', () => {
+    const words: DictionaryWord[] = [
+      {
+        headword: 'δίοδος',
+        plain: 'διοδος',
+        forms: [],
+        entries: [{ grammar: 'ου, ἡ [διά, ὁδός]', description: 'praėjimas' }],
+      },
+      {
+        headword: 'ὁδός',
+        plain: 'οδος',
+        forms: [],
+        entries: [{ grammar: 'οῦ, ἡ', description: 'kelias' }],
+      },
+      {
+        headword: 'αἰνέω',
+        plain: 'αινεω',
+        forms: ['αἰνήσω', 'ᾔνησα'],
+        entries: [{ grammar: 'fut. αἰνήσω, aor. ᾔνησα', description: 'girti' }],
+      },
+    ];
+
+    const index = buildSearchIndex(words);
+    // Searching 'ου' or 'ὁδός' must not match 'δίοδος' via grammar endings or etymology
+    expect(searchDictionary(index, 'ου')).toEqual([]);
+    expect(searchDictionary(index, 'ὁδός').map((w) => w.headword)).toEqual([
+      'ὁδός',
+    ]);
+    // Searching precomputed verb form 'ᾔνησα' finds 'αἰνέω'
+    expect(searchDictionary(index, 'ᾔνησα').map((w) => w.headword)).toEqual([
+      'αἰνέω',
+    ]);
+    // Keyboard next-letter filter only exposes 'δ' after 'ο', not 'υ' from '-ου'
+    expect(getAvailableNextLetters(index, 'ο')).toEqual(new Set(['δ']));
+  });
+});
+
+

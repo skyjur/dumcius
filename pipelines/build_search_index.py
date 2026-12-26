@@ -82,6 +82,7 @@ class TrieNode:
 def build_precompiled_index(words: List[Dict[str, Any]]) -> Dict[str, Any]:
     root = TrieNode()
     items: List[List[Any]] = []
+    has_precomputed_forms = any('forms' in w for w in words)
 
     for item_id, word in enumerate(words):
         headword_lower = word['headword'].lower()
@@ -93,18 +94,24 @@ def build_precompiled_index(words: List[Dict[str, Any]]) -> Dict[str, Any]:
         forms_plain_lower: List[str] = []
         forms_marks: List[List[int]] = []
 
-        for entry in word.get('entries', []):
-            grammar = entry.get('grammar')
-            if not grammar:
-                continue
-            for form in extract_grammar_forms(grammar):
-                lower = form.lower()
-                if lower not in form_set:
-                    form_set.add(lower)
-                    f_plain, f_marks = parse_plain_and_marks(lower)
-                    forms_lower.append(lower)
-                    forms_plain_lower.append(f_plain)
-                    forms_marks.append(f_marks)
+        if has_precomputed_forms:
+            raw_forms = word.get('forms', [])
+        else:
+            raw_forms = [
+                form
+                for entry in word.get('entries', [])
+                if entry.get('grammar')
+                for form in extract_grammar_forms(entry['grammar'])
+            ]
+
+        for form in raw_forms:
+            lower = form.lower()
+            if lower not in form_set:
+                form_set.add(lower)
+                f_plain, f_marks = parse_plain_and_marks(lower)
+                forms_lower.append(lower)
+                forms_plain_lower.append(f_plain)
+                forms_marks.append(f_marks)
 
         items.append([
             plain_lower,

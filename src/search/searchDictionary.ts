@@ -42,7 +42,11 @@ export interface SearchIndex {
   root: TrieNode;
 }
 
-const ARTICLES = new Set(['ὁ', 'ἡ', 'τό', 'οἱ', 'αἱ', 'τά', 'τοῦ', 'τῆς', 'τῶν']);
+const ARTICLES = new Set([
+  'ὁ', 'ἡ', 'τό', 'τὸ', 'οἱ', 'αἱ', 'τά', 'τὰ',
+  'τοῦ', 'τῆς', 'τῶν', 'τῷ', 'τῇ', 'τοῖς', 'ταῖς',
+  'τόν', 'τὸν', 'τήν', 'τὴν', 'τούς', 'τοὺς', 'τάς', 'τὰς', 'ὦ',
+]);
 
 const MARK_TO_BIT: Record<string, number> = {
   '\u0313': 1 << 0,
@@ -162,6 +166,7 @@ export function extractGrammarForms(grammarHtml: string): string[] {
 export function buildSearchIndex(words: DictionaryWord[]): SearchIndex {
   const root = createTrieNode();
   const items: IndexedWord[] = new Array(words.length);
+  const hasPrecomputedForms = words.some((w) => Array.isArray(w.forms));
 
   for (let itemId = 0; itemId < words.length; itemId++) {
     const word = words[itemId];
@@ -175,17 +180,20 @@ export function buildSearchIndex(words: DictionaryWord[]): SearchIndex {
     const formsPlainLower: string[] = [];
     const formsMarks: number[][] = [];
 
-    for (const entry of word.entries) {
-      if (!entry.grammar) continue;
-      for (const form of extractGrammarForms(entry.grammar)) {
-        const lower = form.toLowerCase();
-        if (!formSet.has(lower)) {
-          formSet.add(lower);
-          const parsedForm = parsePlainAndMarks(lower);
-          formsLower.push(lower);
-          formsPlainLower.push(parsedForm.plain);
-          formsMarks.push(parsedForm.marks);
-        }
+    const rawForms = hasPrecomputedForms
+      ? (word.forms ?? [])
+      : word.entries.flatMap((entry) =>
+          entry.grammar ? extractGrammarForms(entry.grammar) : [],
+        );
+
+    for (const form of rawForms) {
+      const lower = form.toLowerCase();
+      if (!formSet.has(lower)) {
+        formSet.add(lower);
+        const parsedForm = parsePlainAndMarks(lower);
+        formsLower.push(lower);
+        formsPlainLower.push(parsedForm.plain);
+        formsMarks.push(parsedForm.marks);
       }
     }
 

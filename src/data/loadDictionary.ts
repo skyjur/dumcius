@@ -9,13 +9,18 @@ export interface DictionarySubEntry {
 export interface DictionaryWord {
   headword: string;
   plain: string;
+  forms?: string[];
   entries: DictionarySubEntry[];
 }
 
+function decodeJsonPayload<T>(bytes: Uint8Array): T {
+  const isGzip = bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b;
+  const jsonText = strFromU8(isGzip ? gunzipSync(bytes) : bytes);
+  return JSON.parse(jsonText) as T;
+}
+
 export function decompressDictionary(compressed: Uint8Array): DictionaryWord[] {
-  const decompressed = gunzipSync(compressed);
-  const jsonText = strFromU8(decompressed);
-  return JSON.parse(jsonText) as DictionaryWord[];
+  return decodeJsonPayload<DictionaryWord[]>(compressed);
 }
 
 export async function fetchDictionary(
@@ -37,6 +42,5 @@ export async function fetchPrecompiledIndex(
     throw new Error(`Nepavyko įkelti indekso (${response.status})`);
   }
   const buffer = await response.arrayBuffer();
-  const decompressed = gunzipSync(new Uint8Array(buffer));
-  return JSON.parse(strFromU8(decompressed)) as PrecompiledSearchIndex;
+  return decodeJsonPayload<PrecompiledSearchIndex>(new Uint8Array(buffer));
 }

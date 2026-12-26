@@ -78,6 +78,11 @@ body {
   border-color: var(--vu-red);
 }
 
+.search-box input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
 .search-actions {
   position: absolute;
   right: 0.35rem;
