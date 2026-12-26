@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { GreekKeyboard } from './components/GreekKeyboard';
+import { InstallHelp } from './components/InstallHelp';
 import { RichText } from './components/RichText';
 import {
   fetchDictionary,
@@ -161,6 +162,13 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
               , kurio originalą parengė Mindaugas Strockis, Inga Šedbaraitė ir kt.
               (VU Filologijos fakultetas).
             </p>
+            <button
+              type="button"
+              className="home-install"
+              aria-haspopup="dialog"
+            >
+              Įdiegti programėlę
+            </button>
           </section>
         )}
 
@@ -247,6 +255,7 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
           }}
         />
       </div>
+      <InstallHelp />
     </div>
   );
 }

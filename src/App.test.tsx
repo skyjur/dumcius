@@ -146,6 +146,24 @@ describe('App', () => {
     expect(screen.getByText('kuriam')).toBeInTheDocument();
     expect(iotaSubBtn).toBeDisabled();
   });
+
+  it('renders install button on home card and opens installation guide dialog', () => {
+    render(<App initialWords={mockWords} />);
+    const installBtn = screen.getByRole('button', { name: 'Įdiegti programėlę' });
+    expect(installBtn).toBeInTheDocument();
+
+    fireEvent.click(installBtn);
+    const dialog = document.querySelector('dialog.pwa-help') as HTMLDialogElement | null;
+    expect(dialog).not.toBeNull();
+    expect(dialog?.hasAttribute('open')).toBe(true);
+    expect(screen.getByLabelText(/^(Operacinė sistema|Operating system)$/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^(Naršyklė|Browser)$/i)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/^(Kalba|Language)$/i), {
+      target: { value: 'lt' },
+    });
+    expect(screen.getByLabelText('Operacinė sistema')).toBeInTheDocument();
+  });
 });
 
 describe('decompressDictionary', () => {
