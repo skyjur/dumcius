@@ -3,18 +3,23 @@ import { GreekKeyboard } from './components/GreekKeyboard';
 import { InstallHelp } from './components/InstallHelp';
 import { RichText } from './components/RichText';
 import {
+  fetchBinaryIndex,
   fetchDictionary,
-  fetchPrecompiledIndex,
   type DictionaryWord,
 } from './data/loadDictionary';
+import {
+  getAvailableDiacriticsBinary,
+  getAvailableNextLettersBinary,
+  openBinaryIndex,
+  searchBinaryIndex,
+  type BinarySearchIndex,
+} from './search/binaryIndex';
 import {
   buildSearchIndex,
   getAvailableDiacritics,
   getAvailableNextLetters,
-  hydrateSearchIndex,
   searchDictionary,
   splitGreekUnits,
-  type PrecompiledSearchIndex,
   type SearchIndex,
 } from './search/searchDictionary';
 
@@ -24,9 +29,7 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
   const [words, setWords] = useState<DictionaryWord[] | null>(
     initialWords ?? null,
   );
-  const [precompiled, setPrecompiled] = useState<PrecompiledSearchIndex | null>(
-    null,
-  );
+  const [binaryBytes, setBinaryBytes] = useState<Uint8Array | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
@@ -36,11 +39,11 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
     let cancelled = false;
     Promise.all([
       fetchDictionary(),
-      fetchPrecompiledIndex().catch(() => null),
+      fetchBinaryIndex().catch(() => null),
     ])
-      .then(([loadedWords, loadedIndex]) => {
+      .then(([loadedWords, loadedBinary]) => {
         if (!cancelled) {
-          setPrecompiled(loadedIndex);
+          setBinaryBytes(loadedBinary);
           setWords(loadedWords);
         }
       })
@@ -56,30 +59,39 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
     };
   }, [initialWords]);
 
-  const index: SearchIndex = useMemo(() => {
-    if (!words) return buildSearchIndex([]);
-    if (precompiled && precompiled.items.length === words.length) {
-      return hydrateSearchIndex(words, precompiled);
+  const binaryIndex: BinarySearchIndex | null = useMemo(() => {
+    if (!words || !binaryBytes) return null;
+    try {
+      const binary = openBinaryIndex(binaryBytes);
+      if (binary.header.articleCount !== words.length) return null;
+      return { kind: 'binary', words, binary };
+    } catch {
+      return null;
     }
+  }, [words, binaryBytes]);
+
+  const trieIndex: SearchIndex | null = useMemo(() => {
+    if (!words || binaryIndex) return null;
     return buildSearchIndex(words);
-  }, [words, precompiled]);
+  }, [words, binaryIndex]);
 
   const trimmedQuery = query.trim();
 
   const results = useMemo(() => {
-    if (!trimmedQuery || index.items.length === 0) return [];
-    return searchDictionary(index, trimmedQuery);
-  }, [index, trimmedQuery]);
+    if (!trimmedQuery || !words || words.length === 0) return [];
+    if (binaryIndex) return searchBinaryIndex(binaryIndex, trimmedQuery);
+    return trieIndex ? searchDictionary(trieIndex, trimmedQuery) : [];
+  }, [words, binaryIndex, trieIndex, trimmedQuery]);
 
-  const enabledLetters = useMemo(
-    () => getAvailableNextLetters(index, query),
-    [index, query],
-  );
+  const enabledLetters = useMemo(() => {
+    if (binaryIndex) return getAvailableNextLettersBinary(binaryIndex, query);
+    return trieIndex ? getAvailableNextLetters(trieIndex, query) : new Set<string>();
+  }, [binaryIndex, trieIndex, query]);
 
-  const enabledDiacritics = useMemo(
-    () => getAvailableDiacritics(index, query),
-    [index, query],
-  );
+  const enabledDiacritics = useMemo(() => {
+    if (binaryIndex) return getAvailableDiacriticsBinary(binaryIndex, query);
+    return trieIndex ? getAvailableDiacritics(trieIndex, query) : new Set<string>();
+  }, [binaryIndex, trieIndex, query]);
 
   const visibleResults = results.slice(0, visibleCount);
   const remaining = Math.max(0, results.length - visibleCount);
