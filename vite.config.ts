@@ -13,7 +13,7 @@ export default defineConfig({
       includeAssets: [
         'favicon.svg',
         'data/ekalba_gr_lt_minimal.json.gz',
-        'data/ekalba_gr_lt_index.json.gz',
+        'data/ekalba_gr_lt_index.bin.gz',
       ],
       manifest: {
         name: 'Dumčius',

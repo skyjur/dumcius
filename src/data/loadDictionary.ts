@@ -34,6 +34,18 @@ export async function fetchDictionary(
   return decompressDictionary(new Uint8Array(buffer));
 }
 
+export async function fetchBinaryIndex(
+  url = `${import.meta.env.BASE_URL}data/ekalba_gr_lt_index.bin.gz`,
+): Promise<Uint8Array> {
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`Nepavyko įkelti binarinio indekso (${response.status})`);
+  }
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  const isGzip = bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b;
+  return isGzip ? gunzipSync(bytes) : bytes;
+}
+
 export async function fetchPrecompiledIndex(
   url = `${import.meta.env.BASE_URL}data/ekalba_gr_lt_index.json.gz`,
 ): Promise<PrecompiledSearchIndex> {
