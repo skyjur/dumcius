@@ -26,6 +26,14 @@ import {
   type HeadwordLookup,
 } from './search/crossReferences';
 import {
+  createDefaultSearchWorker,
+  SearchWorkerClient,
+} from './search/searchClient';
+import type {
+  ResolveItemRequest,
+  SerializedSearchResult,
+} from './search/searchWorkerProtocol';
+import {
   buildSearchIndex,
   getAvailableDiacritics,
   getAvailableNextLetters,
@@ -36,6 +44,23 @@ import {
 
 const PAGE_SIZE = 20;
 const MAX_CROSS_REF_DEPTH = 3;
+const EMPTY_STRING_SET = new Set<string>();
+
+type WorkerStatus = 'disabled' | 'loading' | 'ready' | 'fallback';
+
+interface WorkerSearchState {
+  query: string;
+  results: SerializedSearchResult[];
+  enabledLetters: Set<string>;
+  enabledDiacritics: Set<string>;
+}
+
+const EMPTY_WORKER_SEARCH: WorkerSearchState = {
+  query: '',
+  results: [],
+  enabledLetters: EMPTY_STRING_SET,
+  enabledDiacritics: EMPTY_STRING_SET,
+};
 
 function EmbeddedCrossReferences({
   description,
@@ -126,6 +151,8 @@ export function App({
   initialWords?: DictionaryWord[];
   initialBinaryBytes?: Uint8Array;
 }) {
+  const canUseWorker = !initialWords && typeof Worker !== 'undefined';
+
   const [words, setWords] = useState<DictionaryWord[] | null>(
     initialWords ?? null,
   );
@@ -137,9 +164,98 @@ export function App({
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
+  const [workerStatus, setWorkerStatus] = useState<WorkerStatus>(
+    canUseWorker ? 'loading' : 'disabled',
+  );
+  const [workerWordCount, setWorkerWordCount] = useState<number | null>(null);
+  const [workerInitialLetters, setWorkerInitialLetters] =
+    useState<Set<string>>(EMPTY_STRING_SET);
+  const [workerSearch, setWorkerSearch] =
+    useState<WorkerSearchState>(EMPTY_WORKER_SEARCH);
+
+  const workerClientRef = useRef<SearchWorkerClient | null>(null);
+  const latestQueryRef = useRef(query);
+  latestQueryRef.current = query;
+
   useEffect(() => {
     if (initialWords) return;
     let cancelled = false;
+
+    if (canUseWorker) {
+      fetchDictionary()
+        .then((loadedWords) => {
+          if (cancelled) return;
+          setWords(loadedWords);
+
+          const slimWords = loadedWords.map((w) => ({
+            headword: w.headword,
+            ...(w.forms ? { forms: w.forms } : {}),
+          }));
+          const client = new SearchWorkerClient(createDefaultSearchWorker(), {
+            onReady: (msg) => {
+              if (cancelled) return;
+              if (msg.kind === 'binary') {
+                setWorkerWordCount(msg.wordCount);
+                setWorkerInitialLetters(new Set(msg.initialEnabledLetters));
+                setWorkerStatus('ready');
+                if (latestQueryRef.current) {
+                  client.search(latestQueryRef.current, PAGE_SIZE);
+                }
+              } else {
+                setWorkerStatus('fallback');
+              }
+            },
+            onSearchResult: (msg) => {
+              if (cancelled) return;
+              setWorkerSearch({
+                query: msg.query,
+                results: msg.results,
+                enabledLetters: new Set(msg.enabledLetters),
+                enabledDiacritics: new Set(msg.enabledDiacritics),
+              });
+            },
+            onResolveResult: (msg) => {
+              if (cancelled || msg.query !== latestQueryRef.current) return;
+              setWorkerSearch((prev) => {
+                if (prev.query !== msg.query || msg.details.length === 0) {
+                  return prev;
+                }
+                const nextResults = prev.results.slice();
+                for (const detail of msg.details) {
+                  const existing = nextResults[detail.index];
+                  if (!existing) continue;
+                  nextResults[detail.index] = {
+                    ...existing,
+                    matchedForm: detail.matchedForm,
+                    grammarLabel: detail.grammarLabel,
+                    grammarFull: detail.grammarFull,
+                  };
+                }
+                return { ...prev, results: nextResults };
+              });
+            },
+          });
+          workerClientRef.current = client;
+          client.initBinaryUrl(
+            slimWords,
+            `${import.meta.env.BASE_URL}data/ekalba_gr_lt_index.bin.gz`,
+          );
+        })
+        .catch((err: unknown) => {
+          if (!cancelled) {
+            setError(
+              err instanceof Error ? err.message : 'Nepavyko įkelti žodyno.',
+            );
+          }
+        });
+
+      return () => {
+        cancelled = true;
+        workerClientRef.current?.dispose();
+        workerClientRef.current = null;
+      };
+    }
+
     Promise.all([
       fetchDictionary(),
       fetchBinaryIndex().catch(() => null),
@@ -160,10 +276,19 @@ export function App({
     return () => {
       cancelled = true;
     };
-  }, [initialWords]);
+  }, [initialWords, canUseWorker]);
+
+  useEffect(() => {
+    if (workerStatus !== 'ready' || !workerClientRef.current) return;
+    if (!query) return;
+    workerClientRef.current.search(query, PAGE_SIZE);
+  }, [workerStatus, query]);
+
+  const useSyncFallback =
+    workerStatus === 'disabled' || workerStatus === 'fallback';
 
   const binaryIndex: BinarySearchIndex | null = useMemo(() => {
-    if (!words || !binaryBytes) return null;
+    if (!useSyncFallback || !words || !binaryBytes) return null;
     try {
       const binary = openBinaryIndex(binaryBytes);
       if (binary.header.articleCount !== words.length) return null;
@@ -171,12 +296,12 @@ export function App({
     } catch {
       return null;
     }
-  }, [words, binaryBytes]);
+  }, [useSyncFallback, words, binaryBytes]);
 
   const trieIndex: SearchIndex | null = useMemo(() => {
-    if (!words || binaryIndex) return null;
+    if (!useSyncFallback || !words || binaryIndex) return null;
     return buildSearchIndex(words);
-  }, [words, binaryIndex]);
+  }, [useSyncFallback, words, binaryIndex]);
 
   const headwordLookup: HeadwordLookup = useMemo(() => {
     if (!words) return new Map();
@@ -185,7 +310,13 @@ export function App({
 
   const trimmedQuery = query.trim();
   const deferredQuery = useDeferredValue(trimmedQuery);
-  const displayedQuery = trimmedQuery ? deferredQuery : '';
+  const displayedQuery = trimmedQuery
+    ? workerStatus === 'ready'
+      ? workerSearch.query.trim()
+      : workerStatus === 'loading'
+        ? ''
+        : deferredQuery
+    : '';
   const isResultsStale = displayedQuery !== trimmedQuery;
   const prevDisplayedQueryRef = useRef(displayedQuery);
 
@@ -195,8 +326,10 @@ export function App({
     window.scrollTo(0, 0);
   }, [displayedQuery]);
 
-  const results: SearchResult[] = useMemo(() => {
-    if (!displayedQuery || !words || words.length === 0) return [];
+  const syncResults: SearchResult[] = useMemo(() => {
+    if (!useSyncFallback || !displayedQuery || !words || words.length === 0) {
+      return [];
+    }
     if (binaryIndex) return searchBinaryIndexDetailed(binaryIndex, displayedQuery);
     return trieIndex
       ? searchDictionary(trieIndex, displayedQuery).map((word) => ({
@@ -206,20 +339,53 @@ export function App({
           sourceMask: 0,
         }))
       : [];
-  }, [words, binaryIndex, trieIndex, displayedQuery]);
+  }, [useSyncFallback, words, binaryIndex, trieIndex, displayedQuery]);
 
-  const enabledLetters = useMemo(() => {
+  const totalResultCount =
+    workerStatus === 'ready'
+      ? displayedQuery
+        ? workerSearch.results.length
+        : 0
+      : syncResults.length;
+
+  const syncEnabledLetters = useMemo(() => {
+    if (!useSyncFallback) return EMPTY_STRING_SET;
     if (binaryIndex) return getAvailableNextLettersBinary(binaryIndex, query);
-    return trieIndex ? getAvailableNextLetters(trieIndex, query) : new Set<string>();
-  }, [binaryIndex, trieIndex, query]);
+    return trieIndex ? getAvailableNextLetters(trieIndex, query) : EMPTY_STRING_SET;
+  }, [useSyncFallback, binaryIndex, trieIndex, query]);
 
-  const enabledDiacritics = useMemo(() => {
+  const syncEnabledDiacritics = useMemo(() => {
+    if (!useSyncFallback) return EMPTY_STRING_SET;
     if (binaryIndex) return getAvailableDiacriticsBinary(binaryIndex, query);
-    return trieIndex ? getAvailableDiacritics(trieIndex, query) : new Set<string>();
-  }, [binaryIndex, trieIndex, query]);
+    return trieIndex ? getAvailableDiacritics(trieIndex, query) : EMPTY_STRING_SET;
+  }, [useSyncFallback, binaryIndex, trieIndex, query]);
 
-  const visibleResults = results.slice(0, visibleCount);
-  const remaining = Math.max(0, results.length - visibleCount);
+  const isWorkerKeysPending =
+    workerStatus === 'loading' ||
+    (workerStatus === 'ready' && query !== '' && workerSearch.query !== query);
+
+  const enabledLetters =
+    workerStatus === 'ready'
+      ? query === ''
+        ? workerInitialLetters
+        : workerSearch.enabledLetters
+      : syncEnabledLetters;
+
+  const enabledDiacritics =
+    workerStatus === 'ready'
+      ? query === ''
+        ? EMPTY_STRING_SET
+        : workerSearch.enabledDiacritics
+      : syncEnabledDiacritics;
+
+  const indexedFormCount =
+    workerStatus === 'ready'
+      ? workerWordCount
+      : binaryIndex
+        ? binaryIndex.binary.header.wordCount
+        : null;
+
+  const remaining = Math.max(0, totalResultCount - visibleCount);
 
   const handleQueryChange = (value: string) => {
     setQuery(value);
@@ -230,6 +396,33 @@ export function App({
     if (document.activeElement === searchInputRef.current) {
       searchInputRef.current?.blur();
     }
+  };
+
+  const handleLoadMore = () => {
+    const nextCount = visibleCount + PAGE_SIZE;
+    if (workerStatus === 'ready' && workerClientRef.current) {
+      const toResolve: ResolveItemRequest[] = [];
+      const sliceEnd = Math.min(nextCount, workerSearch.results.length);
+      for (let i = visibleCount; i < sliceEnd; i++) {
+        const item = workerSearch.results[i];
+        if (!item.isHeadwordMatch && item.matchedForm === undefined && item.keyStart !== undefined) {
+          toResolve.push({
+            index: i,
+            isHeadwordMatch: false,
+            grammarId: item.grammarId,
+            keyStart: item.keyStart,
+            keyLen: item.keyLen,
+            breath: item.breath,
+            accent: item.accent,
+            iota: item.iota,
+          });
+        }
+      }
+      if (toResolve.length > 0) {
+        workerClientRef.current.resolve(toResolve);
+      }
+    }
+    setVisibleCount(nextCount);
   };
 
   return (
@@ -299,15 +492,15 @@ export function App({
                 'antraštiniai žodžiai',
                 'antraštinių žodžių',
               )}
-              {binaryIndex && (
+              {indexedFormCount !== null && (
                 <>
                   {' '}
                   ir{' '}
                   <strong>
-                    {binaryIndex.binary.header.wordCount.toLocaleString('lt-LT')}
+                    {indexedFormCount.toLocaleString('lt-LT')}
                   </strong>{' '}
                   {formatLtPlural(
-                    binaryIndex.binary.header.wordCount,
+                    indexedFormCount,
                     'forma',
                     'formos',
                     'formų',
@@ -357,32 +550,44 @@ export function App({
             aria-busy={isResultsStale}
           >
             <p className="results-summary">
-              Rasta atitikmenų: <strong>{results.length}</strong>
+              Rasta atitikmenų: <strong>{totalResultCount}</strong>
             </p>
 
-            {results.length === 0 ? (
+            {totalResultCount === 0 ? (
               <div className="status-card">
                 Pagal užklausą „{displayedQuery}“ nieko nerasta.
               </div>
             ) : (
               <ul className="results-list">
-                {visibleResults.map((item) => {
-                  const { word } = item;
+                {(workerStatus === 'ready'
+                  ? workerSearch.results.slice(0, visibleCount).map((item) => ({
+                      word: words[item.articleId],
+                      matchedForm: item.isHeadwordMatch ? undefined : item.matchedForm,
+                      grammarLabel: item.grammarLabel ?? '',
+                      grammarFull: item.grammarFull ?? '',
+                    }))
+                  : syncResults.slice(0, visibleCount).map((item) => {
+                      const matchedForm =
+                        !item.isHeadwordMatch && binaryIndex
+                          ? resolveMatchedForm(binaryIndex, item)
+                          : undefined;
+                      const grammarFeatures =
+                        !item.isHeadwordMatch && binaryIndex && item.grammarId > 0
+                          ? decodeGrammar(binaryIndex.binary.grammarAt(item.grammarId))
+                          : null;
+                      return {
+                        word: item.word,
+                        matchedForm,
+                        grammarLabel: grammarFeatures
+                          ? formatGrammarLt(grammarFeatures)
+                          : '',
+                        grammarFull: grammarFeatures
+                          ? formatGrammarLtFull(grammarFeatures)
+                          : '',
+                      };
+                    })
+                ).map(({ word, matchedForm, grammarLabel, grammarFull }) => {
                   const isHomonym = word.entries.length > 1;
-                  const matchedForm =
-                    !item.isHeadwordMatch && binaryIndex
-                      ? resolveMatchedForm(binaryIndex, item)
-                      : undefined;
-                  const grammarFeatures =
-                    !item.isHeadwordMatch && binaryIndex && item.grammarId > 0
-                      ? decodeGrammar(binaryIndex.binary.grammarAt(item.grammarId))
-                      : null;
-                  const grammarLabel = grammarFeatures
-                    ? formatGrammarLt(grammarFeatures)
-                    : '';
-                  const grammarFull = grammarFeatures
-                    ? formatGrammarLtFull(grammarFeatures)
-                    : '';
                   return (
                     <li key={word.headword} className="entry-item">
                       {word.entries.map((entry, idx) => (
@@ -447,7 +652,7 @@ export function App({
                 <button
                   type="button"
                   className="load-more-btn"
-                  onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
+                  onClick={handleLoadMore}
                 >
                   Rodyti daugiau (dar {remaining})
                 </button>
@@ -465,6 +670,7 @@ export function App({
         <GreekKeyboard
           enabledLetters={enabledLetters}
           enabledDiacritics={enabledDiacritics}
+          enableAll={isWorkerKeysPending}
           canBackspace={query.length > 0}
           onAppend={(letter) => handleQueryChange(query + letter)}
           onAddDiacritic={(mark) => {
