@@ -198,5 +198,29 @@ describe('production ekalba_gr_lt_index.bin.gz', () => {
     const phero = enenkon.find((r) => r.word.headword === 'φέρω');
     expect(phero).toBeDefined();
     expect(resolveMatchedForm(index, phero!)).toBe('ἤνεγκον');
+
+    // Pure nouns mislabeled as adjective in Diorisis should be relabeled to dkt. (noun)
+    const biou = searchBinaryIndexDetailed(index, 'βίου');
+    const bios = biou.find((r) => r.word.headword === 'βίος');
+    expect(bios).toBeDefined();
+    expect(bios?.isHeadwordMatch).toBe(false);
+    const biosLabel = formatGrammarLt(
+      decodeGrammar(index.binary.grammarAt(bios!.grammarId)),
+    );
+    expect(biosLabel).toContain('dkt.');
+    expect(biosLabel).not.toContain('bdv.');
+
+    const polin = searchBinaryIndexDetailed(index, 'πόλιν');
+    const polis = polin.find((r) => r.word.headword === 'πόλις');
+    expect(polis).toBeDefined();
+    const polisLabel = formatGrammarLt(
+      decodeGrammar(index.binary.grammarAt(polis!.grammarId)),
+    );
+    expect(polisLabel).toContain('dkt.');
+    expect(polisLabel).not.toContain('bdv.');
+
+    // Excluded mis-lemmatized ἕνος must not map ἕνα to ἔνος
+    const hena = searchBinaryIndexDetailed(index, 'ἕνα');
+    expect(hena.some((r) => r.word.headword === 'ἔνος')).toBe(false);
   });
 });
