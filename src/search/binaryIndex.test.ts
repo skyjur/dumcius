@@ -8,6 +8,7 @@ import {
   decodeGrammar,
   encodeQueryDiacritics,
   formatGrammarLt,
+  formatGrammarLtFull,
   getAvailableDiacriticsBinary,
   getAvailableNextLettersBinary,
   openBinaryIndex,
@@ -187,12 +188,16 @@ describe('production ekalba_gr_lt_index.bin.gz', () => {
     expect(tonArticle?.isHeadwordMatch).toBe(false);
     expect(resolveMatchedForm(index, tonArticle!)).toBe('τῶν');
     expect(tonArticle!.grammarId).toBeGreaterThan(0);
-    const tonLabel = formatGrammarLt(
-      decodeGrammar(index.binary.grammarAt(tonArticle!.grammarId)),
-    );
+    const tonFeatures = decodeGrammar(index.binary.grammarAt(tonArticle!.grammarId));
+    const tonLabel = formatGrammarLt(tonFeatures);
     expect(tonLabel).toContain('art.');
-    expect(tonLabel).toContain('kilm.');
-    expect(tonLabel).toContain('dgs.');
+    expect(tonLabel).toContain('gen.');
+    expect(tonLabel).toContain('pl.');
+
+    const tonFull = formatGrammarLtFull(tonFeatures);
+    expect(tonFull).toContain('artikelis');
+    expect(tonFull).toContain('kilmininkas');
+    expect(tonFull).toContain('daugiskaita');
 
     const enenkon = searchBinaryIndexDetailed(index, 'ηνεγκον');
     const phero = enenkon.find((r) => r.word.headword === 'φέρω');

@@ -1,7 +1,7 @@
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { GreekKeyboard } from './components/GreekKeyboard';
 import { InstallHelp } from './components/InstallHelp';
-import { RichText } from './components/RichText';
+import { Acronym, RichText } from './components/RichText';
 import {
   fetchBinaryIndex,
   fetchDictionary,
@@ -10,6 +10,7 @@ import {
 import {
   decodeGrammar,
   formatGrammarLt,
+  formatGrammarLtFull,
   getAvailableDiacriticsBinary,
   getAvailableNextLettersBinary,
   openBinaryIndex,
@@ -233,12 +234,16 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
                     !item.isHeadwordMatch && binaryIndex
                       ? resolveMatchedForm(binaryIndex, item)
                       : undefined;
-                  const grammarLabel =
+                  const grammarFeatures =
                     !item.isHeadwordMatch && binaryIndex && item.grammarId > 0
-                      ? formatGrammarLt(
-                          decodeGrammar(binaryIndex.binary.grammarAt(item.grammarId)),
-                        )
-                      : '';
+                      ? decodeGrammar(binaryIndex.binary.grammarAt(item.grammarId))
+                      : null;
+                  const grammarLabel = grammarFeatures
+                    ? formatGrammarLt(grammarFeatures)
+                    : '';
+                  const grammarFull = grammarFeatures
+                    ? formatGrammarLtFull(grammarFeatures)
+                    : '';
                   return (
                     <li key={word.headword} className="entry-item">
                       {word.entries.map((entry, idx) => (
@@ -255,7 +260,9 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
                                 {grammarLabel && (
                                   <>
                                     {' '}
-                                    <span className="matched-grammar">{grammarLabel}</span>
+                                    <span className="matched-grammar">
+                                      <Acronym text={grammarLabel} title={grammarFull} />
+                                    </span>
                                   </>
                                 )}
                                 <span className="matched-arrow" aria-hidden="true">

@@ -126,7 +126,7 @@ function getTextContent(nodes: TokenNode[]): string {
   return out;
 }
 
-function Acronym({ text, title }: { text: string; title: string }) {
+export function Acronym({ text, title }: { text: string; title: string }) {
   const [open, setOpen] = useState(false);
 
   return (
