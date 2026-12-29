@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { GreekKeyboard } from './components/GreekKeyboard';
 import { InstallHelp } from './components/InstallHelp';
 import { Acronym, RichText } from './components/RichText';
@@ -187,6 +187,13 @@ export function App({
   const deferredQuery = useDeferredValue(trimmedQuery);
   const displayedQuery = trimmedQuery ? deferredQuery : '';
   const isResultsStale = displayedQuery !== trimmedQuery;
+  const prevDisplayedQueryRef = useRef(displayedQuery);
+
+  useLayoutEffect(() => {
+    if (prevDisplayedQueryRef.current === displayedQuery) return;
+    prevDisplayedQueryRef.current = displayedQuery;
+    window.scrollTo(0, 0);
+  }, [displayedQuery]);
 
   const results: SearchResult[] = useMemo(() => {
     if (!displayedQuery || !words || words.length === 0) return [];
