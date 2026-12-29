@@ -913,9 +913,17 @@ export function resolveMatchedForm(
 }
 
 /**
- * 4-tier Greek prefix search directly over the DMIX v1 binary index,
+ * Ranked Greek prefix search directly over the DMIX v1 binary index,
  * returning SearchResult items with lazy matched-form & grammar metadata.
  * Zero UTF-8 decoding during the scan itself.
+ *
+ * Order:
+ *   1. Exact base form (headword === query)
+ *   2. Exact morphological form (form === query)
+ *   3. Exact plain base form (plain headword === queryPlain)
+ *   4. Exact plain morphological form (plain form === queryPlain)
+ *   5. Prefix match on base form
+ *   6. Prefix match on morphological form
  */
 export function searchBinaryIndexDetailed(
   index: BinarySearchIndex,
@@ -1034,11 +1042,11 @@ export function searchBinaryIndexDetailed(
     if (!baseMatched[item.id]) out.push(item.result);
   }
   for (let i = 0; i < tier3PlainBaseExact.length; i++) out.push(tier3PlainBaseExact[i]);
-  for (let i = 0; i < tier3PlainBasePrefix.length; i++) out.push(tier3PlainBasePrefix[i]);
   for (let i = 0; i < tier4PlainFormExact.length; i++) {
     const item = tier4PlainFormExact[i];
     if (!baseMatched[item.id]) out.push(item.result);
   }
+  for (let i = 0; i < tier3PlainBasePrefix.length; i++) out.push(tier3PlainBasePrefix[i]);
   for (let i = 0; i < tier4PlainFormPrefix.length; i++) {
     const item = tier4PlainFormPrefix[i];
     if (!baseMatched[item.id]) out.push(item.result);

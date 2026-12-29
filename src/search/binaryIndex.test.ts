@@ -115,13 +115,38 @@ describe('DMIX v1 cross-language binary index', () => {
   binary.validate();
   const index: BinarySearchIndex = { kind: 'binary', words: sample, binary };
 
-  it('preserves 4-tier ranking (exact base > exact form > plain base > plain form)', () => {
+  it('ranks exact base > exact form > plain exact base > plain exact form > base prefix > form prefix', () => {
     expect(searchBinaryIndex(index, 'εἶπον').map((w) => w.headword)).toEqual([
       'εἶπον',
       'λέγω',
     ]);
     expect(searchBinaryIndex(index, 'λεξ').map((w) => w.headword)).toEqual(['λέγω']);
     expect(searchBinaryIndex(index, 'λογ').map((w) => w.headword)).toEqual(['λόγος']);
+
+    const withPrefix: DictionaryWord[] = [
+      {
+        headword: 'λέγω',
+        plain: 'λεγω',
+        forms: ['εἶπον'],
+        entries: [{ grammar: 'aor. εἶπον', description: 'kalbėti' }],
+      },
+      {
+        headword: 'εἰπόντες',
+        plain: 'ειποντες',
+        forms: [],
+        entries: [{ description: 'test' }],
+      },
+    ];
+    const prefixBinary = openBinaryIndex(buildFixtureWithPython(withPrefix));
+    const prefixIndex: BinarySearchIndex = {
+      kind: 'binary',
+      words: withPrefix,
+      binary: prefixBinary,
+    };
+    expect(searchBinaryIndex(prefixIndex, 'ειπον').map((w) => w.headword)).toEqual([
+      'λέγω',
+      'εἰπόντες',
+    ]);
   });
 
   it('narrows results and computes available diacritics with 3 u8 slots', () => {

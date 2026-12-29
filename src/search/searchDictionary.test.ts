@@ -97,6 +97,27 @@ describe('searchDictionary 4-tier ranking', () => {
       'ἄλλος',
     ]);
   });
+
+  it('places plain exact morphological form match ahead of plain base prefix match', () => {
+    const custom: DictionaryWord[] = [
+      {
+        headword: 'εἰπόντες',
+        plain: 'ειποντες',
+        entries: [{ description: 'prefix headword' }],
+      },
+      {
+        headword: 'λέγω',
+        plain: 'λεγω',
+        entries: [{ grammar: 'aor. εἶπον', description: 'kalbėti' }],
+      },
+    ];
+    const customIndex = buildSearchIndex(custom);
+    // Plain query 'ειπον' matches 'λέγω' as exact plain form (εἶπον) and 'εἰπόντες' only as prefix
+    expect(searchDictionary(customIndex, 'ειπον').map((w) => w.headword)).toEqual([
+      'λέγω',
+      'εἰπόντες',
+    ]);
+  });
 });
 
 describe('getAvailableNextLetters', () => {
