@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { gzipSync, strToU8 } from 'fflate';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import App from './App';
 import { decompressDictionary, type DictionaryWord } from './data/loadDictionary';
 
@@ -273,6 +273,49 @@ describe('App', () => {
     const keyboard = screen.getByRole('group', { name: 'Graikiška klaviatūra' });
     fireEvent.click(keyboard);
     expect(input).not.toHaveFocus();
+  });
+
+  it('resets scroll position when the query changes but not on mount or pagination', () => {
+    const manyWords: DictionaryWord[] = Array.from({ length: 25 }, (_, i) => ({
+      headword: `οἶδ${i}`,
+      plain: `οιδ${i}`,
+      entries: [{ description: `reikšmė ${i}` }],
+    }));
+    manyWords.push({
+      headword: 'οἶδα',
+      plain: 'οιδα',
+      entries: [{ description: 'žinau' }],
+    });
+
+    const scrollToSpy = vi.spyOn(window, 'scrollTo');
+    try {
+      render(<App initialWords={manyWords} />);
+      expect(scrollToSpy).not.toHaveBeenCalled();
+
+      const input = screen.getByLabelText('Paieška žodyne');
+      fireEvent.change(input, { target: { value: 'οἶδ' } });
+      expect(scrollToSpy).toHaveBeenCalledTimes(1);
+      expect(scrollToSpy).toHaveBeenLastCalledWith(0, 0);
+
+      fireEvent.click(screen.getByRole('button', { name: /Rodyti daugiau/i }));
+      expect(scrollToSpy).toHaveBeenCalledTimes(1);
+
+      fireEvent.change(input, { target: { value: 'οἶδα' } });
+      expect(scrollToSpy).toHaveBeenCalledTimes(2);
+      expect(scrollToSpy).toHaveBeenLastCalledWith(0, 0);
+
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Ištrinti paskutinę raidę' }),
+      );
+      expect(scrollToSpy).toHaveBeenCalledTimes(3);
+      expect(scrollToSpy).toHaveBeenLastCalledWith(0, 0);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Išvalyti paiešką' }));
+      expect(scrollToSpy).toHaveBeenCalledTimes(4);
+      expect(scrollToSpy).toHaveBeenLastCalledWith(0, 0);
+    } finally {
+      scrollToSpy.mockRestore();
+    }
   });
 });
 
