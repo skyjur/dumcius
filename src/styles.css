@@ -269,6 +269,14 @@ body {
   color: var(--vu-red);
 }
 
+.results-section {
+  transition: opacity 120ms ease;
+}
+
+.results-section--stale {
+  opacity: 0.55;
+}
+
 .results-summary {
   margin: 0 0 0.5rem;
   font-size: 0.9rem;

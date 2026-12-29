@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { GreekKeyboard } from './components/GreekKeyboard';
 import { InstallHelp } from './components/InstallHelp';
 import { RichText } from './components/RichText';
@@ -76,12 +76,15 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
   }, [words, binaryIndex]);
 
   const trimmedQuery = query.trim();
+  const deferredQuery = useDeferredValue(trimmedQuery);
+  const displayedQuery = trimmedQuery ? deferredQuery : '';
+  const isResultsStale = displayedQuery !== trimmedQuery;
 
   const results = useMemo(() => {
-    if (!trimmedQuery || !words || words.length === 0) return [];
-    if (binaryIndex) return searchBinaryIndex(binaryIndex, trimmedQuery);
-    return trieIndex ? searchDictionary(trieIndex, trimmedQuery) : [];
-  }, [words, binaryIndex, trieIndex, trimmedQuery]);
+    if (!displayedQuery || !words || words.length === 0) return [];
+    if (binaryIndex) return searchBinaryIndex(binaryIndex, displayedQuery);
+    return trieIndex ? searchDictionary(trieIndex, displayedQuery) : [];
+  }, [words, binaryIndex, trieIndex, displayedQuery]);
 
   const enabledLetters = useMemo(() => {
     if (binaryIndex) return getAvailableNextLettersBinary(binaryIndex, query);
@@ -136,7 +139,7 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
         </div>
       </header>
 
-      <main className={trimmedQuery ? 'app-main' : 'app-main app-main--home'}>
+      <main className={displayedQuery ? 'app-main' : 'app-main app-main--home'}>
         {error && (
           <div className="status-card status-error" role="alert">
             {error}
@@ -149,7 +152,7 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
           </div>
         )}
 
-        {words && !trimmedQuery && (
+        {words && !displayedQuery && (
           <section className="home-card">
             <h1>Senovės graikų–lietuvių žodynas</h1>
             <p>
@@ -184,15 +187,23 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
           </section>
         )}
 
-        {words && trimmedQuery && (
-          <section aria-live="polite">
+        {words && displayedQuery && (
+          <section
+            className={
+              isResultsStale
+                ? 'results-section results-section--stale'
+                : 'results-section'
+            }
+            aria-live="polite"
+            aria-busy={isResultsStale}
+          >
             <p className="results-summary">
               Rasta atitikmenų: <strong>{results.length}</strong>
             </p>
 
             {results.length === 0 ? (
               <div className="status-card">
-                Pagal užklausą „{trimmedQuery}“ nieko nerasta.
+                Pagal užklausą „{displayedQuery}“ nieko nerasta.
               </div>
             ) : (
               <ul className="results-list">
