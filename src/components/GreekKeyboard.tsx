@@ -52,7 +52,6 @@ export function GreekKeyboard({
             type="button"
             className="kb-key kb-diacritic-key"
             disabled={!enabledDiacritics.has(mark)}
-            onMouseDown={(e) => e.preventDefault()}
             onClick={() => onAddDiacritic?.(mark)}
             aria-label={label}
             title={label}
@@ -78,7 +77,6 @@ export function GreekKeyboard({
                   type="button"
                   className="kb-key"
                   disabled={!isEnabled}
-                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => onAppend(letter)}
                 >
                   {letter}
@@ -90,7 +88,6 @@ export function GreekKeyboard({
                 type="button"
                 className="kb-key kb-action kb-backspace"
                 disabled={!canBackspace}
-                onMouseDown={(e) => e.preventDefault()}
                 onClick={onBackspace}
                 aria-label="Ištrinti paskutinę raidę"
               >
