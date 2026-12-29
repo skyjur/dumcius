@@ -1,3 +1,5 @@
+import { execFileSync } from 'node:child_process';
+import { resolve } from 'node:path';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { gzipSync, strToU8 } from 'fflate';
 import { describe, expect, it } from 'vitest';
@@ -26,6 +28,26 @@ const mockWords: DictionaryWord[] = [
   },
 ];
 
+function buildBinaryIndexFixture(words: DictionaryWord[]): Uint8Array {
+  const script = `
+import io, json, sys
+sys.path.insert(0, ${JSON.stringify(resolve(process.cwd(), 'pipelines'))})
+from binary_index import write_index
+from build_binary_index import build_records
+
+words = json.loads(sys.stdin.read())
+records = build_records(words)
+buf = io.BytesIO()
+write_index(records, buf, article_count=len(words))
+sys.stdout.buffer.write(buf.getvalue())
+`;
+  const stdout = execFileSync('python3', ['-c', script], {
+    input: JSON.stringify(words),
+    maxBuffer: 16 * 1024 * 1024,
+  });
+  return new Uint8Array(stdout);
+}
+
 describe('App', () => {
   it('renders Lithuanian home card and attribution when search is empty', () => {
     render(<App initialWords={mockWords} />);
@@ -33,7 +55,31 @@ describe('App', () => {
       screen.getByRole('heading', { level: 1, name: /Senovės graikų–lietuvių žodynas/i }),
     ).toBeInTheDocument();
     expect(screen.getByText(/Mindaugas Strockis/i)).toBeInTheDocument();
-    expect(screen.getByText(/antraštinių žodžių/i)).toBeInTheDocument();
+    expect(screen.getByText(/Iš viso žodyne:/i)).toHaveTextContent(
+      'Iš viso žodyne: 2 antraštiniai žodžiai.',
+    );
+  });
+
+  it('shows indexed morphological forms count on home card when binary index is loaded', () => {
+    const wordsWithForms: DictionaryWord[] = [
+      {
+        headword: 'λέγω',
+        plain: 'λεγω',
+        forms: ['εἶπον', 'λέξω'],
+        entries: [{ grammar: 'aor. εἶπον, fut. λέξω', description: 'kalbėti' }],
+      },
+      {
+        headword: 'λόγος',
+        plain: 'λογος',
+        forms: [],
+        entries: [{ grammar: 'ὁ', description: 'žodis, šneka' }],
+      },
+    ];
+    const binaryBytes = buildBinaryIndexFixture(wordsWithForms);
+    render(<App initialWords={wordsWithForms} initialBinaryBytes={binaryBytes} />);
+    expect(screen.getByText(/Iš viso žodyne:/i)).toHaveTextContent(
+      'Iš viso žodyne: 2 antraštiniai žodžiai ir 4 formos.',
+    );
   });
 
   it('displays homonyms with superscript numbers and toggles acronym popover', () => {

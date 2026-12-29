@@ -105,11 +105,33 @@ function EmbeddedCrossReferences({
   );
 }
 
-export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
+function formatLtPlural(
+  count: number,
+  one: string,
+  few: string,
+  many: string,
+): string {
+  const mod100 = Math.abs(count) % 100;
+  const mod10 = Math.abs(count) % 10;
+  if (mod100 >= 11 && mod100 <= 19) return many;
+  if (mod10 === 1) return one;
+  if (mod10 >= 2 && mod10 <= 9) return few;
+  return many;
+}
+
+export function App({
+  initialWords,
+  initialBinaryBytes,
+}: {
+  initialWords?: DictionaryWord[];
+  initialBinaryBytes?: Uint8Array;
+}) {
   const [words, setWords] = useState<DictionaryWord[] | null>(
     initialWords ?? null,
   );
-  const [binaryBytes, setBinaryBytes] = useState<Uint8Array | null>(null);
+  const [binaryBytes, setBinaryBytes] = useState<Uint8Array | null>(
+    initialBinaryBytes ?? null,
+  );
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
@@ -254,8 +276,30 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
               <span className="greek-sample">ειπον</span>).
             </p>
             <p className="home-meta">
-              Iš viso žodyne: <strong>{words.length.toLocaleString('lt-LT')}</strong>{' '}
-              antraštinių žodžių.
+              Iš viso žodyne:{' '}
+              <strong>{words.length.toLocaleString('lt-LT')}</strong>{' '}
+              {formatLtPlural(
+                words.length,
+                'antraštinis žodis',
+                'antraštiniai žodžiai',
+                'antraštinių žodžių',
+              )}
+              {binaryIndex && (
+                <>
+                  {' '}
+                  ir{' '}
+                  <strong>
+                    {binaryIndex.binary.header.wordCount.toLocaleString('lt-LT')}
+                  </strong>{' '}
+                  {formatLtPlural(
+                    binaryIndex.binary.header.wordCount,
+                    'forma',
+                    'formos',
+                    'formų',
+                  )}
+                </>
+              )}
+              .
             </p>
             <p className="home-attribution">
               Alternatyvi programėlė žodyno, prieinamo{' '}
