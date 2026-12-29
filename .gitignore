@@ -3,3 +3,5 @@ dist
 dev-dist
 .DS_Store
 *.local
+pipelines/data/
+__pycache__/
