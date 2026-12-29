@@ -296,11 +296,13 @@ function findTrieNode(root: TrieNode, plainPrefix: string): TrieNode | null {
 }
 
 /**
- * 4-tier Greek prefix search:
+ * Ranked Greek prefix search:
  *   1. Exact base form (headword === query)
  *   2. Exact supplementary grammar form (form === query)
- *   3. Per-character prefix match on base form (exact plain first)
- *   4. Per-character prefix match on supplementary grammar forms (exact plain first)
+ *   3. Exact plain base form (plain headword === queryPlain)
+ *   4. Exact plain supplementary grammar form (plain form === queryPlain)
+ *   5. Prefix match on base form
+ *   6. Prefix match on supplementary grammar forms
  */
 export function searchDictionary(
   index: SearchIndex,
@@ -383,8 +385,8 @@ export function searchDictionary(
     ...tier1ExactBase,
     ...tier2ExactForm,
     ...tier3PlainBaseExact,
-    ...tier3PlainBasePrefix,
     ...tier4PlainFormExact,
+    ...tier3PlainBasePrefix,
     ...tier4PlainFormPrefix,
   ];
 }
