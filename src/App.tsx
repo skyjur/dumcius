@@ -241,18 +241,6 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
                       : '';
                   return (
                     <li key={word.headword} className="entry-item">
-                      {matchedForm && (
-                        <div className="matched-form-banner">
-                          <span className="matched-form">{matchedForm}</span>
-                          <span className="matched-arrow" aria-hidden="true">
-                            {' → '}
-                          </span>
-                          <span className="matched-lemma">{word.headword}</span>
-                          {grammarLabel && (
-                            <span className="matched-grammar">{grammarLabel}</span>
-                          )}
-                        </div>
-                      )}
                       {word.entries.map((entry, idx) => (
                         <article
                           key={`${word.headword}-${idx}`}
@@ -261,6 +249,20 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
                           }
                         >
                           <div className="entry-head">
+                            {idx === 0 && matchedForm && (
+                              <span className="matched-form-prefix">
+                                <span className="matched-form">{matchedForm}</span>
+                                {grammarLabel && (
+                                  <>
+                                    {' '}
+                                    <span className="matched-grammar">{grammarLabel}</span>
+                                  </>
+                                )}
+                                <span className="matched-arrow" aria-hidden="true">
+                                  {' → '}
+                                </span>
+                              </span>
+                            )}
                             <span className="headword">
                               {word.headword}
                               {isHomonym && (
