@@ -8,11 +8,15 @@ import {
   type DictionaryWord,
 } from './data/loadDictionary';
 import {
+  decodeGrammar,
+  formatGrammarLt,
   getAvailableDiacriticsBinary,
   getAvailableNextLettersBinary,
   openBinaryIndex,
-  searchBinaryIndex,
+  resolveMatchedForm,
+  searchBinaryIndexDetailed,
   type BinarySearchIndex,
+  type SearchResult,
 } from './search/binaryIndex';
 import {
   buildSearchIndex,
@@ -80,10 +84,17 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
   const displayedQuery = trimmedQuery ? deferredQuery : '';
   const isResultsStale = displayedQuery !== trimmedQuery;
 
-  const results = useMemo(() => {
+  const results: SearchResult[] = useMemo(() => {
     if (!displayedQuery || !words || words.length === 0) return [];
-    if (binaryIndex) return searchBinaryIndex(binaryIndex, displayedQuery);
-    return trieIndex ? searchDictionary(trieIndex, displayedQuery) : [];
+    if (binaryIndex) return searchBinaryIndexDetailed(binaryIndex, displayedQuery);
+    return trieIndex
+      ? searchDictionary(trieIndex, displayedQuery).map((word) => ({
+          word,
+          isHeadwordMatch: true,
+          grammarId: 0,
+          sourceMask: 0,
+        }))
+      : [];
   }, [words, binaryIndex, trieIndex, displayedQuery]);
 
   const enabledLetters = useMemo(() => {
@@ -175,7 +186,15 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
                 ekalba.lt
               </a>
               , kurio originalą parengė Mindaugas Strockis, Inga Šedbaraitė ir kt.
-              (VU Filologijos fakultetas).
+              (VU Filologijos fakultetas). Morfologinių formų indeksas parengtas pagal{' '}
+              <a
+                href="https://figshare.com/articles/dataset/The_Diorisis_Ancient_Greek_Corpus/6187256"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Diorisis Ancient Greek Corpus
+              </a>{' '}
+              (CC BY 4.0).
             </p>
             <button
               type="button"
@@ -207,10 +226,33 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
               </div>
             ) : (
               <ul className="results-list">
-                {visibleResults.map((word) => {
+                {visibleResults.map((item) => {
+                  const { word } = item;
                   const isHomonym = word.entries.length > 1;
+                  const matchedForm =
+                    !item.isHeadwordMatch && binaryIndex
+                      ? resolveMatchedForm(binaryIndex, item)
+                      : undefined;
+                  const grammarLabel =
+                    !item.isHeadwordMatch && binaryIndex && item.grammarId > 0
+                      ? formatGrammarLt(
+                          decodeGrammar(binaryIndex.binary.grammarAt(item.grammarId)),
+                        )
+                      : '';
                   return (
                     <li key={word.headword} className="entry-item">
+                      {matchedForm && (
+                        <div className="matched-form-banner">
+                          <span className="matched-form">{matchedForm}</span>
+                          <span className="matched-arrow" aria-hidden="true">
+                            {' → '}
+                          </span>
+                          <span className="matched-lemma">{word.headword}</span>
+                          {grammarLabel && (
+                            <span className="matched-grammar">{grammarLabel}</span>
+                          )}
+                        </div>
+                      )}
                       {word.entries.map((entry, idx) => (
                         <article
                           key={`${word.headword}-${idx}`}
