@@ -21,6 +21,7 @@ const GREEK_DIACRITICS: {
 interface GreekKeyboardProps {
   enabledLetters: Set<string>;
   enabledDiacritics?: Set<string>;
+  enableAll?: boolean;
   canBackspace: boolean;
   onAppend: (letter: string) => void;
   onAddDiacritic?: (mark: string) => void;
@@ -30,6 +31,7 @@ interface GreekKeyboardProps {
 export function GreekKeyboard({
   enabledLetters,
   enabledDiacritics = new Set(),
+  enableAll = false,
   canBackspace,
   onAppend,
   onAddDiacritic,
@@ -51,7 +53,7 @@ export function GreekKeyboard({
             key={mark}
             type="button"
             className="kb-key kb-diacritic-key"
-            disabled={!enabledDiacritics.has(mark)}
+            disabled={!enableAll && !enabledDiacritics.has(mark)}
             onClick={() => onAddDiacritic?.(mark)}
             aria-label={label}
             title={label}
@@ -70,7 +72,7 @@ export function GreekKeyboard({
         return (
           <div key={rowIdx} className="kb-row">
             {row.map((letter) => {
-              const isEnabled = enabledLetters.has(letter);
+              const isEnabled = enableAll || enabledLetters.has(letter);
               return (
                 <button
                   key={letter}

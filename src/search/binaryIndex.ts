@@ -638,6 +638,8 @@ function exactMatchesQueryRaw(
 
 export interface SearchResult {
   word: DictionaryWord;
+  /** Dictionary array index (present on binary index results). */
+  articleId?: number;
   isHeadwordMatch: boolean;
   /** Only decoded lazily for displayed results via resolveMatchedForm(). */
   matchedForm?: string;
@@ -979,13 +981,14 @@ export function searchBinaryIndexDetailed(
 
       if (plainExact && exactMatchesQueryRaw(word, flags, breath, accent, iota, q, queryLower)) {
         if (isHeadword) {
-          tier1ExactBase.push({ word, isHeadwordMatch: true, grammarId, sourceMask });
+          tier1ExactBase.push({ word, articleId: id, isHeadwordMatch: true, grammarId, sourceMask });
           baseMatched[id] = 1;
         } else {
           tier2ExactForm.push({
             id,
             result: {
               word,
+              articleId: id,
               isHeadwordMatch: false,
               grammarId,
               sourceMask,
@@ -1012,13 +1015,14 @@ export function searchBinaryIndexDetailed(
       }
 
       if (isHeadword) {
-        const res: SearchResult = { word, isHeadwordMatch: true, grammarId, sourceMask };
+        const res: SearchResult = { word, articleId: id, isHeadwordMatch: true, grammarId, sourceMask };
         if (plainExact) tier3PlainBaseExact.push(res);
         else tier3PlainBasePrefix.push(res);
         baseMatched[id] = 1;
       } else {
         const res: SearchResult = {
           word,
+          articleId: id,
           isHeadwordMatch: false,
           grammarId,
           sourceMask,

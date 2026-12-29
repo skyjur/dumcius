@@ -317,6 +317,27 @@ describe('App', () => {
       scrollToSpy.mockRestore();
     }
   });
+
+  it('enables all Greek letter and diacritic keys when enableAll is true', async () => {
+    const { GreekKeyboard } = await import('./components/GreekKeyboard');
+    render(
+      <GreekKeyboard
+        enabledLetters={new Set()}
+        enabledDiacritics={new Set()}
+        enableAll
+        canBackspace={false}
+        onAppend={() => {}}
+        onAddDiacritic={() => {}}
+        onBackspace={() => {}}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: 'α' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'λ' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Dešininis kirtis' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Iota subscriptum' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Ištrinti paskutinę raidę' })).toBeDisabled();
+  });
 });
 
 describe('decompressDictionary', () => {
