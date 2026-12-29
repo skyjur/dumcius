@@ -5,12 +5,16 @@ import { gunzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import type { DictionaryWord } from '../data/loadDictionary';
 import {
+  decodeGrammar,
   encodeQueryDiacritics,
+  formatGrammarLt,
   getAvailableDiacriticsBinary,
   getAvailableNextLettersBinary,
   openBinaryIndex,
   reconstructDiacritics,
+  resolveMatchedForm,
   searchBinaryIndex,
+  searchBinaryIndexDetailed,
   type BinarySearchIndex,
 } from './binaryIndex';
 
@@ -176,5 +180,23 @@ describe('production ekalba_gr_lt_index.bin.gz', () => {
     const ainesa = searchBinaryIndex(index, 'ᾔνησα');
     expect(ainesa.length).toBeGreaterThan(0);
     expect(ainesa.some((w) => w.headword === 'αἰνέω')).toBe(true);
+
+    const tonDetailed = searchBinaryIndexDetailed(index, 'των');
+    const tonArticle = tonDetailed.find((r) => r.word.headword === 'ὁ, ἡ, τό');
+    expect(tonArticle).toBeDefined();
+    expect(tonArticle?.isHeadwordMatch).toBe(false);
+    expect(resolveMatchedForm(index, tonArticle!)).toBe('τῶν');
+    expect(tonArticle!.grammarId).toBeGreaterThan(0);
+    const tonLabel = formatGrammarLt(
+      decodeGrammar(index.binary.grammarAt(tonArticle!.grammarId)),
+    );
+    expect(tonLabel).toContain('art.');
+    expect(tonLabel).toContain('kilm.');
+    expect(tonLabel).toContain('dgs.');
+
+    const enenkon = searchBinaryIndexDetailed(index, 'ηνεγκον');
+    const phero = enenkon.find((r) => r.word.headword === 'φέρω');
+    expect(phero).toBeDefined();
+    expect(resolveMatchedForm(index, phero!)).toBe('ἤνεγκον');
   });
 });

@@ -636,18 +636,169 @@ function exactMatchesQueryRaw(
   return breath === q.breath && accent === q.accent && iota === q.iota;
 }
 
+export interface SearchResult {
+  word: DictionaryWord;
+  isHeadwordMatch: boolean;
+  /** Only decoded lazily for displayed results via resolveMatchedForm(). */
+  matchedForm?: string;
+  grammarId: number;
+  sourceMask: number;
+  /** Raw offsets for lazy form decoding (present on binary form matches). */
+  _keyStart?: number;
+  _keyLen?: number;
+  _breath?: number;
+  _accent?: number;
+  _iota?: number;
+}
+
+const POS_LT: Record<string, string> = {
+  NOUN: 'dkt.',
+  PROPN: 'tikr. dkt.',
+  VERB: 'vksm.',
+  AUX: 'pag. vksm.',
+  PARTICIPLE: 'dalyv.',
+  ADJ: 'bdv.',
+  ADV: 'prv.',
+  PRON: 'įv.',
+  NUM: 'skaitv.',
+  ADP: 'prl.',
+  CONJ: 'jgt.',
+  CCONJ: 'jgt.',
+  SCONJ: 'jgt.',
+  INTJ: 'jstm.',
+  PART: 'dll.',
+  DET: 'art.',
+};
+
+const CASE_LT: Record<string, string> = {
+  nominative: 'vard.',
+  genitive: 'kilm.',
+  dative: 'naud.',
+  accusative: 'gal.',
+  vocative: 'šauksm.',
+};
+
+const NUMBER_LT: Record<string, string> = {
+  singular: 'vns.',
+  dual: 'dvsk.',
+  plural: 'dgs.',
+};
+
+const GENDER_LT: Record<string, string> = {
+  masculine: 'vyr.',
+  feminine: 'mot.',
+  neuter: 'bev.',
+};
+
+const TENSE_LT: Record<string, string> = {
+  present: 'praes.',
+  imperfect: 'imperf.',
+  future: 'fut.',
+  aorist: 'aor.',
+  perfect: 'perf.',
+  pluperfect: 'plup.',
+  future_perfect: 'fut. perf.',
+};
+
+const MOOD_LT: Record<string, string> = {
+  indicative: 'ties.',
+  subjunctive: 'tar.',
+  optative: 'opt.',
+  imperative: 'liep.',
+};
+
+const VOICE_LT: Record<string, string> = {
+  active: 'veik.',
+  middle: 'vid.',
+  passive: 'neveik.',
+  mediopassive: 'med.-pass.',
+};
+
+const VERB_FORM_LT: Record<string, string> = {
+  infinitive: 'bndr.',
+  participle: 'dalyv.',
+  verbal_adjective: 'vksm. bdv.',
+};
+
+const DEGREE_LT: Record<string, string> = {
+  comparative: 'aukštesn.',
+  superlative: 'aukšč.',
+};
+
+const DIALECT_LT: Record<string, string> = {
+  attic: 'atik.',
+  ionic: 'jon.',
+  doric: 'dor.',
+  aeolic: 'eol.',
+  epic: 'ep.',
+  koine: 'koinė',
+};
+
+function mapJoin(values: string[], table: Record<string, string>): string {
+  return values.map((v) => table[v] ?? v).join('/');
+}
+
 /**
- * 4-tier Greek prefix search directly over the DMIX v1 binary index.
- * Zero-allocation byte scan: no UTF-8 decoding or posting object creation.
- *   1. Exact base form (headword === query)
- *   2. Exact supplementary form (form === query)
- *   3. Plain/diacritic prefix match on base form (exact plain first)
- *   4. Plain/diacritic prefix match on supplementary forms (exact plain first)
+ * Format decoded DMIX grammar features as a concise Lithuanian label
+ * (e.g. "art., kilm., dgs., vyr./mot./bev." or "vksm., aor., ties., veik., 1 asm., vns.").
  */
-export function searchBinaryIndex(
+export function formatGrammarLt(features: GrammarFeatures): string {
+  const parts: string[] = [];
+  if (features.pos.length) parts.push(mapJoin(features.pos, POS_LT));
+  if (features.tense.length) parts.push(mapJoin(features.tense, TENSE_LT));
+  if (features.verb_form.length) {
+    const vf = features.verb_form.filter((v) => v !== 'finite');
+    if (vf.length) parts.push(mapJoin(vf, VERB_FORM_LT));
+  }
+  if (features.mood.length) parts.push(mapJoin(features.mood, MOOD_LT));
+  if (features.voice.length) parts.push(mapJoin(features.voice, VOICE_LT));
+  if (features.person.length) parts.push(`${features.person.join('/')} asm.`);
+  if (features.case.length) parts.push(mapJoin(features.case, CASE_LT));
+  if (features.number.length) parts.push(mapJoin(features.number, NUMBER_LT));
+  if (features.gender.length) parts.push(mapJoin(features.gender, GENDER_LT));
+  if (features.degree.length) {
+    const deg = features.degree.filter((d) => d !== 'positive');
+    if (deg.length) parts.push(mapJoin(deg, DEGREE_LT));
+  }
+  let label = parts.join(', ');
+  if (features.dialect.length) {
+    const dial = mapJoin(features.dialect, DIALECT_LT);
+    label = label ? `${label} (${dial})` : `(${dial})`;
+  }
+  return label;
+}
+
+/**
+ * Lazily decode the polytonic matched form string for a visible SearchResult.
+ */
+export function resolveMatchedForm(
+  index: BinarySearchIndex,
+  result: SearchResult,
+): string | undefined {
+  if (result.matchedForm) return result.matchedForm;
+  if (result._keyStart === undefined || result._keyLen === undefined) {
+    return undefined;
+  }
+  const plain = textDecoder.decode(
+    index.binary.rawBytes.subarray(result._keyStart, result._keyStart + result._keyLen),
+  );
+  return reconstructDiacritics(
+    plain,
+    result._breath ?? 0,
+    result._accent ?? 0,
+    result._iota ?? 0,
+  );
+}
+
+/**
+ * 4-tier Greek prefix search directly over the DMIX v1 binary index,
+ * returning SearchResult items with lazy matched-form & grammar metadata.
+ * Zero UTF-8 decoding during the scan itself.
+ */
+export function searchBinaryIndexDetailed(
   index: BinarySearchIndex,
   rawQuery: string,
-): DictionaryWord[] {
+): SearchResult[] {
   const queryLower = rawQuery.trim().toLowerCase();
   if (!queryLower || index.words.length === 0) return [];
 
@@ -658,12 +809,12 @@ export function searchBinaryIndex(
   const hasDiacritics = q.breath !== 0 || q.accent !== 0 || q.iota !== 0 || q.overflow;
   const queryNfd = hasDiacritics ? queryLower.normalize('NFD') : '';
 
-  const tier1ExactBase: DictionaryWord[] = [];
-  const tier2ExactForm: { id: number; word: DictionaryWord }[] = [];
-  const tier3PlainBaseExact: DictionaryWord[] = [];
-  const tier3PlainBasePrefix: DictionaryWord[] = [];
-  const tier4PlainFormExact: { id: number; word: DictionaryWord }[] = [];
-  const tier4PlainFormPrefix: { id: number; word: DictionaryWord }[] = [];
+  const tier1ExactBase: SearchResult[] = [];
+  const tier2ExactForm: { id: number; result: SearchResult }[] = [];
+  const tier3PlainBaseExact: SearchResult[] = [];
+  const tier3PlainBasePrefix: SearchResult[] = [];
+  const tier4PlainFormExact: { id: number; result: SearchResult }[] = [];
+  const tier4PlainFormPrefix: { id: number; result: SearchResult }[] = [];
 
   const baseMatched = new Uint8Array(index.words.length);
   const formMatched = new Uint8Array(index.words.length);
@@ -674,7 +825,7 @@ export function searchBinaryIndex(
   const qIota = q.iota;
   const qOverflow = q.overflow;
 
-  index.binary.forEachPrefix(q.plain, (_keyStart, keyLen, analysisOffset, analysisCount) => {
+  index.binary.forEachPrefix(q.plain, (keyStart, keyLen, analysisOffset, analysisCount) => {
     const plainExact = keyLen === queryByteLen;
     let off = analysisOffset;
 
@@ -692,14 +843,29 @@ export function searchBinaryIndex(
       const breath = raw[off + 6];
       const accent = raw[off + 7];
       const iota = raw[off + 8];
+      const grammarId = raw[off + 2] | (raw[off + 3] << 8);
+      const sourceMask = raw[off + 4];
       const word = words[id];
 
       if (plainExact && exactMatchesQueryRaw(word, flags, breath, accent, iota, q, queryLower)) {
         if (isHeadword) {
-          tier1ExactBase.push(word);
+          tier1ExactBase.push({ word, isHeadwordMatch: true, grammarId, sourceMask });
           baseMatched[id] = 1;
         } else {
-          tier2ExactForm.push({ id, word });
+          tier2ExactForm.push({
+            id,
+            result: {
+              word,
+              isHeadwordMatch: false,
+              grammarId,
+              sourceMask,
+              _keyStart: keyStart,
+              _keyLen: keyLen,
+              _breath: breath,
+              _accent: accent,
+              _iota: iota,
+            },
+          });
           formMatched[id] = 1;
         }
         continue;
@@ -716,34 +882,57 @@ export function searchBinaryIndex(
       }
 
       if (isHeadword) {
-        if (plainExact) tier3PlainBaseExact.push(word);
-        else tier3PlainBasePrefix.push(word);
+        const res: SearchResult = { word, isHeadwordMatch: true, grammarId, sourceMask };
+        if (plainExact) tier3PlainBaseExact.push(res);
+        else tier3PlainBasePrefix.push(res);
         baseMatched[id] = 1;
       } else {
-        if (plainExact) tier4PlainFormExact.push({ id, word });
-        else tier4PlainFormPrefix.push({ id, word });
+        const res: SearchResult = {
+          word,
+          isHeadwordMatch: false,
+          grammarId,
+          sourceMask,
+          _keyStart: keyStart,
+          _keyLen: keyLen,
+          _breath: breath,
+          _accent: accent,
+          _iota: iota,
+        };
+        if (plainExact) tier4PlainFormExact.push({ id, result: res });
+        else tier4PlainFormPrefix.push({ id, result: res });
         formMatched[id] = 1;
       }
     }
   });
 
-  const out: DictionaryWord[] = [];
+  const out: SearchResult[] = [];
   for (let i = 0; i < tier1ExactBase.length; i++) out.push(tier1ExactBase[i]);
   for (let i = 0; i < tier2ExactForm.length; i++) {
     const item = tier2ExactForm[i];
-    if (!baseMatched[item.id]) out.push(item.word);
+    if (!baseMatched[item.id]) out.push(item.result);
   }
   for (let i = 0; i < tier3PlainBaseExact.length; i++) out.push(tier3PlainBaseExact[i]);
   for (let i = 0; i < tier3PlainBasePrefix.length; i++) out.push(tier3PlainBasePrefix[i]);
   for (let i = 0; i < tier4PlainFormExact.length; i++) {
     const item = tier4PlainFormExact[i];
-    if (!baseMatched[item.id]) out.push(item.word);
+    if (!baseMatched[item.id]) out.push(item.result);
   }
   for (let i = 0; i < tier4PlainFormPrefix.length; i++) {
     const item = tier4PlainFormPrefix[i];
-    if (!baseMatched[item.id]) out.push(item.word);
+    if (!baseMatched[item.id]) out.push(item.result);
   }
   return out;
+}
+
+/**
+ * Convenience wrapper returning bare DictionaryWord[] for callers/tests
+ * that don't need matched-form or grammar metadata.
+ */
+export function searchBinaryIndex(
+  index: BinarySearchIndex,
+  rawQuery: string,
+): DictionaryWord[] {
+  return searchBinaryIndexDetailed(index, rawQuery).map((r) => r.word);
 }
 
 /**
