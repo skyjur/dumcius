@@ -652,42 +652,42 @@ export interface SearchResult {
 }
 
 const POS_LT: Record<string, string> = {
-  NOUN: 'dkt.',
-  PROPN: 'tikr. dkt.',
-  VERB: 'vksm.',
-  AUX: 'pag. vksm.',
-  PARTICIPLE: 'dalyv.',
-  ADJ: 'bdv.',
-  ADV: 'prv.',
-  PRON: 'įv.',
-  NUM: 'skaitv.',
-  ADP: 'prl.',
-  CONJ: 'jgt.',
-  CCONJ: 'jgt.',
-  SCONJ: 'jgt.',
-  INTJ: 'jstm.',
-  PART: 'dll.',
+  NOUN: 'subst.',
+  PROPN: 'n. pr.',
+  VERB: 'verb.',
+  AUX: 'verb. aux.',
+  PARTICIPLE: 'part.',
+  ADJ: 'adi.',
+  ADV: 'adv.',
+  PRON: 'pron.',
+  NUM: 'num.',
+  ADP: 'praep.',
+  CONJ: 'conj.',
+  CCONJ: 'conj.',
+  SCONJ: 'conj.',
+  INTJ: 'interj.',
+  PART: 'partic.',
   DET: 'art.',
 };
 
 const CASE_LT: Record<string, string> = {
-  nominative: 'vard.',
-  genitive: 'kilm.',
-  dative: 'naud.',
-  accusative: 'gal.',
-  vocative: 'šauksm.',
+  nominative: 'nom.',
+  genitive: 'gen.',
+  dative: 'dat.',
+  accusative: 'acc.',
+  vocative: 'voc.',
 };
 
 const NUMBER_LT: Record<string, string> = {
-  singular: 'vns.',
-  dual: 'dvsk.',
-  plural: 'dgs.',
+  singular: 'sg.',
+  dual: 'du.',
+  plural: 'pl.',
 };
 
 const GENDER_LT: Record<string, string> = {
-  masculine: 'vyr.',
-  feminine: 'mot.',
-  neuter: 'bev.',
+  masculine: 'masc.',
+  feminine: 'fem.',
+  neuter: 'neut.',
 };
 
 const TENSE_LT: Record<string, string> = {
@@ -696,46 +696,182 @@ const TENSE_LT: Record<string, string> = {
   future: 'fut.',
   aorist: 'aor.',
   perfect: 'perf.',
-  pluperfect: 'plup.',
+  pluperfect: 'plusq.',
   future_perfect: 'fut. perf.',
 };
 
 const MOOD_LT: Record<string, string> = {
-  indicative: 'ties.',
-  subjunctive: 'tar.',
+  indicative: 'ind.',
+  subjunctive: 'coni.',
   optative: 'opt.',
-  imperative: 'liep.',
+  imperative: 'imperat.',
 };
 
 const VOICE_LT: Record<string, string> = {
-  active: 'veik.',
-  middle: 'vid.',
-  passive: 'neveik.',
+  active: 'act.',
+  middle: 'med.',
+  passive: 'pass.',
   mediopassive: 'med.-pass.',
 };
 
 const VERB_FORM_LT: Record<string, string> = {
-  infinitive: 'bndr.',
-  participle: 'dalyv.',
-  verbal_adjective: 'vksm. bdv.',
+  infinitive: 'inf.',
+  participle: 'part.',
+  verbal_adjective: 'adi. verb.',
 };
 
 const DEGREE_LT: Record<string, string> = {
-  comparative: 'aukštesn.',
-  superlative: 'aukšč.',
+  comparative: 'comp.',
+  superlative: 'superl.',
 };
 
 const DIALECT_LT: Record<string, string> = {
-  attic: 'atik.',
-  ionic: 'jon.',
-  doric: 'dor.',
-  aeolic: 'eol.',
+  attic: 'Att.',
+  ionic: 'Ion.',
+  doric: 'Dor.',
+  aeolic: 'Aeol.',
   epic: 'ep.',
-  koine: 'koinė',
+  koine: 'koine',
+};
+
+interface GrammarLabelTables {
+  pos: Record<string, string>;
+  case: Record<string, string>;
+  number: Record<string, string>;
+  gender: Record<string, string>;
+  tense: Record<string, string>;
+  mood: Record<string, string>;
+  voice: Record<string, string>;
+  verb_form: Record<string, string>;
+  degree: Record<string, string>;
+  dialect: Record<string, string>;
+  personSuffix: string;
+}
+
+const GRAMMAR_LT_SHORT: GrammarLabelTables = {
+  pos: POS_LT,
+  case: CASE_LT,
+  number: NUMBER_LT,
+  gender: GENDER_LT,
+  tense: TENSE_LT,
+  mood: MOOD_LT,
+  voice: VOICE_LT,
+  verb_form: VERB_FORM_LT,
+  degree: DEGREE_LT,
+  dialect: DIALECT_LT,
+  personSuffix: ' pers.',
+};
+
+const GRAMMAR_LT_FULL: GrammarLabelTables = {
+  pos: {
+    NOUN: 'daiktavardis',
+    PROPN: 'tikrinis daiktavardis',
+    VERB: 'veiksmažodis',
+    AUX: 'pagalbinis veiksmažodis',
+    PARTICIPLE: 'dalyvis',
+    ADJ: 'būdvardis',
+    ADV: 'prieveiksmis',
+    PRON: 'įvardis',
+    NUM: 'skaitvardis',
+    ADP: 'prielinksnis',
+    CONJ: 'jungtukas',
+    CCONJ: 'sujungiamasis jungtukas',
+    SCONJ: 'prijungiamasis jungtukas',
+    INTJ: 'jaustukas',
+    PART: 'dalelytė',
+    DET: 'artikelis',
+  },
+  case: {
+    nominative: 'vardininkas',
+    genitive: 'kilmininkas',
+    dative: 'naudininkas',
+    accusative: 'galininkas',
+    vocative: 'šauksmininkas',
+  },
+  number: {
+    singular: 'vienaskaita',
+    dual: 'dviskaita',
+    plural: 'daugiskaita',
+  },
+  gender: {
+    masculine: 'vyriškoji giminė',
+    feminine: 'moteriškoji giminė',
+    neuter: 'bevardė giminė',
+  },
+  tense: {
+    present: 'praesens (esamasis laikas)',
+    imperfect: 'imperfectum (būtasis eigos laikas)',
+    future: 'futurum (būsimasis laikas)',
+    aorist: 'aoristus (būtasis įvykio laikas)',
+    perfect: 'perfectum (būtasis atliktinis laikas)',
+    pluperfect: 'plusquamperfectum (seniau būtasis laikas)',
+    future_perfect: 'futurum perfectum (būsimasis atliktinis laikas)',
+  },
+  mood: {
+    indicative: 'tiesioginė nuosaka',
+    subjunctive: 'tariamoji nuosaka',
+    optative: 'optatyvas (geidžiamoji nuosaka)',
+    imperative: 'liepiamoji nuosaka',
+  },
+  voice: {
+    active: 'veikiamoji rūšis',
+    middle: 'vidurinė rūšis',
+    passive: 'neveikiamoji rūšis',
+    mediopassive: 'vidurinė arba neveikiamoji rūšis',
+  },
+  verb_form: {
+    infinitive: 'bendratis',
+    participle: 'dalyvis',
+    verbal_adjective: 'veiksmažodinis būdvardis',
+  },
+  degree: {
+    comparative: 'aukštesnysis laipsnis',
+    superlative: 'aukščiausiasis laipsnis',
+  },
+  dialect: {
+    attic: 'Atikos tarmė',
+    ionic: 'jonėnų tarmė',
+    doric: 'dorėnų tarmė',
+    aeolic: 'eolėnų tarmė',
+    epic: 'epinė kalba',
+    koine: 'koinė',
+  },
+  personSuffix: ' asmuo',
 };
 
 function mapJoin(values: string[], table: Record<string, string>): string {
   return values.map((v) => table[v] ?? v).join('/');
+}
+
+function formatGrammarWithTables(
+  features: GrammarFeatures,
+  tables: GrammarLabelTables,
+): string {
+  const parts: string[] = [];
+  if (features.pos.length) parts.push(mapJoin(features.pos, tables.pos));
+  if (features.tense.length) parts.push(mapJoin(features.tense, tables.tense));
+  if (features.verb_form.length) {
+    const vf = features.verb_form.filter((v) => v !== 'finite');
+    if (vf.length) parts.push(mapJoin(vf, tables.verb_form));
+  }
+  if (features.mood.length) parts.push(mapJoin(features.mood, tables.mood));
+  if (features.voice.length) parts.push(mapJoin(features.voice, tables.voice));
+  if (features.person.length) {
+    parts.push(`${features.person.join('/')}${tables.personSuffix}`);
+  }
+  if (features.case.length) parts.push(mapJoin(features.case, tables.case));
+  if (features.number.length) parts.push(mapJoin(features.number, tables.number));
+  if (features.gender.length) parts.push(mapJoin(features.gender, tables.gender));
+  if (features.degree.length) {
+    const deg = features.degree.filter((d) => d !== 'positive');
+    if (deg.length) parts.push(mapJoin(deg, tables.degree));
+  }
+  let label = parts.join(', ');
+  if (features.dialect.length) {
+    const dial = mapJoin(features.dialect, tables.dialect);
+    label = label ? `${label} (${dial})` : `(${dial})`;
+  }
+  return label;
 }
 
 /**
@@ -743,29 +879,15 @@ function mapJoin(values: string[], table: Record<string, string>): string {
  * (e.g. "art., kilm., dgs., vyr./mot./bev." or "vksm., aor., ties., veik., 1 asm., vns.").
  */
 export function formatGrammarLt(features: GrammarFeatures): string {
-  const parts: string[] = [];
-  if (features.pos.length) parts.push(mapJoin(features.pos, POS_LT));
-  if (features.tense.length) parts.push(mapJoin(features.tense, TENSE_LT));
-  if (features.verb_form.length) {
-    const vf = features.verb_form.filter((v) => v !== 'finite');
-    if (vf.length) parts.push(mapJoin(vf, VERB_FORM_LT));
-  }
-  if (features.mood.length) parts.push(mapJoin(features.mood, MOOD_LT));
-  if (features.voice.length) parts.push(mapJoin(features.voice, VOICE_LT));
-  if (features.person.length) parts.push(`${features.person.join('/')} asm.`);
-  if (features.case.length) parts.push(mapJoin(features.case, CASE_LT));
-  if (features.number.length) parts.push(mapJoin(features.number, NUMBER_LT));
-  if (features.gender.length) parts.push(mapJoin(features.gender, GENDER_LT));
-  if (features.degree.length) {
-    const deg = features.degree.filter((d) => d !== 'positive');
-    if (deg.length) parts.push(mapJoin(deg, DEGREE_LT));
-  }
-  let label = parts.join(', ');
-  if (features.dialect.length) {
-    const dial = mapJoin(features.dialect, DIALECT_LT);
-    label = label ? `${label} (${dial})` : `(${dial})`;
-  }
-  return label;
+  return formatGrammarWithTables(features, GRAMMAR_LT_SHORT);
+}
+
+/**
+ * Format decoded DMIX grammar features as a full Lithuanian explanation
+ * (e.g. "artikelis, kilmininkas, daugiskaita, vyriškoji giminė/...").
+ */
+export function formatGrammarLtFull(features: GrammarFeatures): string {
+  return formatGrammarWithTables(features, GRAMMAR_LT_FULL);
 }
 
 /**

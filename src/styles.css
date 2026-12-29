@@ -361,6 +361,7 @@ body {
   color: #ffffff;
   font-family: 'Raleway', system-ui, sans-serif;
   font-size: 0.78rem;
+  font-style: normal;
   border-radius: 4px;
 }
 
@@ -622,35 +623,23 @@ body {
   display: none !important;
 }
 
-.matched-form-banner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 6px;
-  margin-bottom: 6px;
-  padding-bottom: 6px;
-  border-bottom: 1px solid #efe7ec;
-  font-size: 0.875rem;
-  color: #5c4b53;
+.matched-form-prefix {
+  font-size: 1rem;
 }
 
 .matched-form {
   font-weight: 700;
-  color: #78003f;
-}
-
-.matched-arrow {
-  color: #8f7a84;
-}
-
-.matched-lemma {
-  font-weight: 600;
-  color: #2b2126;
+  color: var(--vu-cherry);
 }
 
 .matched-grammar {
+  color: var(--vu-muted);
+  font-family: 'Raleway', system-ui, sans-serif;
+  font-size: 0.85rem;
   font-style: italic;
-  color: #6b5862;
-  font-size: 0.82rem;
+}
+
+.matched-arrow {
+  color: var(--vu-muted);
 }
 
