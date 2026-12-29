@@ -113,7 +113,7 @@ def build_records(
             )
 
     if morph_db is not None and morph_db.exists():
-        _merge_diorisis_db(morph_db, buckets, min_tokens=min_tokens)
+        _merge_diorisis_db(words, morph_db, buckets, min_tokens=min_tokens)
 
     # Sort strictly by UTF-8 byte order; keep headword postings first per key
     records: list[WordRecord] = []
@@ -126,7 +126,28 @@ def build_records(
     return records
 
 
+VERB_HINT_RE = re.compile(r"(?:aor\.|fut\.|perf\.|imperf\.|praes\.|pass\.|dep\.|med\.-pass\.)")
+NOUN_ARTICLE_RE = re.compile(r"(?:^|[\s,(])(ὁ|ἡ|τό|οἱ|αἱ|τά)(?:$|[\s,.;)])")
+ADJ_HINT_RE = re.compile(r"(-α,\s*-ον|-η,\s*-ον|,\s*-ον|-ος,\s*-ον|\b[αᾱη],?\s+ον\b|adi\.)")
+
+
+def is_pure_noun(word: dict[str, Any]) -> bool:
+    """Return True if Dumčius marks this word with a noun article and no adjective endings."""
+    entries = word.get("entries", [])
+    if not entries:
+        return False
+    has_noun_article = False
+    for e in entries:
+        g_txt = TAG_RE.sub(" ", e.get("grammar", ""))
+        if ADJ_HINT_RE.search(g_txt):
+            return False
+        if NOUN_ARTICLE_RE.search(g_txt):
+            has_noun_article = True
+    return has_noun_article
+
+
 def _merge_diorisis_db(
+    words: list[dict[str, Any]],
     morph_db: Path,
     buckets: dict[str, list[Analysis]],
     *,
@@ -134,35 +155,74 @@ def _merge_diorisis_db(
 ) -> None:
     """Merge aligned Diorisis postings (with parsed grammar bitmasks) into buckets."""
     conn = sqlite3.connect(morph_db)
+
+    # Precompute which Diorisis lemma_ids have single-gender or masc/fem-only forms
+    # (safe to relabel Diorisis's mislabeled POS="adjective" -> "noun" when Dumčius is a pure noun).
+    pure_noun_cache: dict[int, bool] = {}
+    lemma_genders: dict[int, set[str]] = defaultdict(set)
+    for lid, morph in conn.execute(
+        """
+        SELECT DISTINCT fl.diorisis_lemma_id, mt.morph
+        FROM form_lemmas fl
+        JOIN diorisis_lemmas dl ON dl.id = fl.diorisis_lemma_id
+        JOIN morph_tags mt ON mt.id = fl.morph_id
+        WHERE dl.article_id IS NOT NULL AND dl.pos = 'adjective'
+        """
+    ):
+        for g in ("masc", "fem", "neut"):
+            if g in morph:
+                lemma_genders[lid].add(g)
+
+    def should_relabel_to_noun(lid: int, aid: int, pos: str) -> bool:
+        if pos != "adjective":
+            return False
+        pn = pure_noun_cache.get(lid)
+        if pn is not None:
+            return pn
+        genders = lemma_genders.get(lid, set())
+        # Never relabel if neuter appears together with masc/fem (likely a 3-gender adjective)
+        gender_ok = bool(genders) and (
+            genders <= {"masc", "fem"} or genders == {"neut"}
+        )
+        ok = gender_ok and aid < len(words) and is_pure_noun(words[aid])
+        pure_noun_cache[lid] = ok
+        return ok
+
     # Track total occurrences and per-morph grammar dicts for each (plain, aid, breath, accent, iota, overflow)
     grouped: dict[tuple[str, int, int, int, int, int], list[tuple[int, dict[str, list[str]]]]] = defaultdict(list)
     totals: dict[tuple[str, int, int, int, int, int], int] = defaultdict(int)
     morph_cache: dict[tuple[str, str], dict[str, list[str]]] = {}
+    relabeled_lemmas: set[int] = set()
 
     cur = conn.execute(
         """
         SELECT f.form_plain, dl.article_id, f.breath, f.accent, f.iota, f.overflow,
-               dl.pos, mt.morph, SUM(fl.token_count) AS tc
+               dl.id, dl.pos, mt.morph, SUM(fl.token_count) AS tc
         FROM form_lemmas fl
         JOIN forms f ON f.id = fl.form_id
         JOIN diorisis_lemmas dl ON dl.id = fl.diorisis_lemma_id
         JOIN morph_tags mt ON mt.id = fl.morph_id
         WHERE dl.article_id IS NOT NULL
-        GROUP BY f.form_plain, dl.article_id, f.breath, f.accent, f.iota, f.overflow, dl.pos, mt.morph
+        GROUP BY f.form_plain, dl.article_id, f.breath, f.accent, f.iota, f.overflow, dl.id, dl.pos, mt.morph
         """
     )
-    for f_plain, aid, breath, accent, iota, overflow, pos, morph, tc in cur:
+    for f_plain, aid, breath, accent, iota, overflow, lid, pos, morph, tc in cur:
         if not f_plain or len(f_plain.encode("utf-8")) > 255:
             continue
-        cache_key = (pos, morph)
+        effective_pos = "noun" if should_relabel_to_noun(lid, aid, pos) else pos
+        if effective_pos != pos:
+            relabeled_lemmas.add(lid)
+        cache_key = (effective_pos, morph)
         g = morph_cache.get(cache_key)
         if g is None:
-            g = parse_diorisis_morph(pos, morph)
+            g = parse_diorisis_morph(effective_pos, morph)
             morph_cache[cache_key] = g
         group_key = (f_plain, aid, breath, accent, iota, overflow)
         grouped[group_key].append((tc, g))
         totals[group_key] += tc
     conn.close()
+    if relabeled_lemmas:
+        print(f"Relabeled {len(relabeled_lemmas)} pure-noun Diorisis lemmas from adjective -> noun")
 
     corpus_source = SOURCES["corpus"]
 
