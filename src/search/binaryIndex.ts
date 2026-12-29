@@ -341,15 +341,50 @@ export function openBinaryIndex(
     );
   }
 
+  /** Raw read-only byte array backing this index (for zero-allocation scans). */
+  const rawBytes = bytes;
+
+  function compareRange(
+    offset: number,
+    len: number,
+    needle: Uint8Array,
+  ): number {
+    const n = len < needle.length ? len : needle.length;
+    for (let i = 0; i < n; i++) {
+      const diff = rawBytes[offset + i] - needle[i];
+      if (diff !== 0) return diff;
+    }
+    return len - needle.length;
+  }
+
+  function startsWithRange(
+    offset: number,
+    len: number,
+    needle: Uint8Array,
+  ): boolean {
+    if (len < needle.length) return false;
+    for (let i = 0; i < needle.length; i++) {
+      if (rawBytes[offset + i] !== needle[i]) return false;
+    }
+    return true;
+  }
+
   function firstCandidateOffset(key: Uint8Array): number {
     let low = 0;
     let high = header.checkpointCount;
+    const cpOff = header.checkpointOffset;
     while (low < high) {
-      const mid = Math.floor((low + high) / 2);
-      if (compareBytes(checkpoint(mid).key, key) <= 0) low = mid + 1;
-      else high = mid;
+      const mid = (low + high) >>> 1;
+      const recOff = data.getUint32(cpOff + mid * 4, LITTLE_ENDIAN);
+      const recLen = rawBytes[recOff];
+      if (compareRange(recOff + WORD_HEADER_BYTES, recLen, key) <= 0) {
+        low = mid + 1;
+      } else {
+        high = mid;
+      }
     }
-    return checkpoint(Math.max(0, low - 1)).offset;
+    const targetIdx = low > 0 ? low - 1 : 0;
+    return data.getUint32(cpOff + targetIdx * 4, LITTLE_ENDIAN);
   }
 
   function asWord(record: ReturnType<typeof recordAt>): BinaryWord {
@@ -360,18 +395,57 @@ export function openBinaryIndex(
     };
   }
 
-  /** Fast existence check for a plain UTF-8 prefix (used by smart keyboard). */
+  /** Fast existence check for a plain UTF-8 prefix (zero allocations). */
   function hasPrefix(queryPlain: string): boolean {
     if (!queryPlain || header.wordCount === 0) return false;
     const key = textEncoder.encode(queryPlain);
     let offset = firstCandidateOffset(key);
-    while (offset < header.grammarOffset) {
-      const record = recordAt(offset);
-      offset = record.next;
-      if (compareBytes(record.key, key) < 0) continue;
-      return startsWithBytes(record.key, key);
+    const end = header.grammarOffset;
+    while (offset < end) {
+      const keyLen = rawBytes[offset];
+      const count = rawBytes[offset + 1] | (rawBytes[offset + 2] << 8);
+      const keyStart = offset + WORD_HEADER_BYTES;
+      const next = keyStart + keyLen + count * ANALYSIS_BYTES;
+      if (compareRange(keyStart, keyLen, key) < 0) {
+        offset = next;
+        continue;
+      }
+      return startsWithRange(keyStart, keyLen, key);
     }
     return false;
+  }
+
+  /**
+   * Zero-allocation prefix scan over raw bytes.
+   * Return false from visitor to stop early.
+   */
+  function forEachPrefix(
+    queryPlain: string,
+    visitor: (
+      keyStart: number,
+      keyLen: number,
+      analysisOffset: number,
+      analysisCount: number,
+    ) => boolean | void,
+  ): void {
+    if (!queryPlain || header.wordCount === 0) return;
+    const key = textEncoder.encode(queryPlain);
+    let offset = firstCandidateOffset(key);
+    const end = header.grammarOffset;
+    while (offset < end) {
+      const keyLen = rawBytes[offset];
+      const count = rawBytes[offset + 1] | (rawBytes[offset + 2] << 8);
+      const keyStart = offset + WORD_HEADER_BYTES;
+      const analysisOffset = keyStart + keyLen;
+      const next = analysisOffset + count * ANALYSIS_BYTES;
+      if (compareRange(keyStart, keyLen, key) < 0) {
+        offset = next;
+        continue;
+      }
+      if (!startsWithRange(keyStart, keyLen, key)) return;
+      if (visitor(keyStart, keyLen, analysisOffset, count) === false) return;
+      offset = next;
+    }
   }
 
   /** Yield all matching plain word records in strictly sorted UTF-8 order. */
@@ -485,7 +559,9 @@ export function openBinaryIndex(
 
   return {
     header,
+    rawBytes,
     hasPrefix,
+    forEachPrefix,
     prefix,
     exact,
     analysisAt,
@@ -537,32 +613,32 @@ function matchesOverflow(
   return false;
 }
 
-function exactMatchesQuery(
+const DIACRITIC_CAPABLE = new Set(['α', 'ε', 'η', 'ι', 'ο', 'υ', 'ω', 'ρ']);
+
+function exactMatchesQueryRaw(
   word: DictionaryWord,
-  posting: BinaryAnalysis,
+  flags: number,
+  breath: number,
+  accent: number,
+  iota: number,
   q: QueryDiacritics,
   rawQueryLower: string,
-  plainMatchesExact: boolean,
 ): boolean {
-  if (!plainMatchesExact) return false;
-  if (posting.flags & analysisFlags.headword) {
+  if (flags & analysisFlags.headword) {
     return word.headword.toLowerCase() === rawQueryLower;
   }
-  if (q.overflow || (posting.flags & analysisFlags.overflow)) {
+  if (q.overflow || (flags & analysisFlags.overflow)) {
     if (word.forms) {
       return word.forms.some((f) => f.toLowerCase() === rawQueryLower);
     }
     return false;
   }
-  return (
-    posting.breath === q.breath &&
-    posting.accent === q.accent &&
-    posting.iota === q.iota
-  );
+  return breath === q.breath && accent === q.accent && iota === q.iota;
 }
 
 /**
  * 4-tier Greek prefix search directly over the DMIX v1 binary index.
+ * Zero-allocation byte scan: no UTF-8 decoding or posting object creation.
  *   1. Exact base form (headword === query)
  *   2. Exact supplementary form (form === query)
  *   3. Plain/diacritic prefix match on base form (exact plain first)
@@ -578,6 +654,7 @@ export function searchBinaryIndex(
   const q = encodeQueryDiacritics(queryLower);
   if (!q.plain) return [];
 
+  const queryByteLen = textEncoder.encode(q.plain).length;
   const hasDiacritics = q.breath !== 0 || q.accent !== 0 || q.iota !== 0 || q.overflow;
   const queryNfd = hasDiacritics ? queryLower.normalize('NFD') : '';
 
@@ -588,68 +665,85 @@ export function searchBinaryIndex(
   const tier4PlainFormExact: { id: number; word: DictionaryWord }[] = [];
   const tier4PlainFormPrefix: { id: number; word: DictionaryWord }[] = [];
 
-  const baseMatchedIds = new Set<number>();
-  const formMatchedIds = new Set<number>();
+  const baseMatched = new Uint8Array(index.words.length);
+  const formMatched = new Uint8Array(index.words.length);
+  const raw = index.binary.rawBytes;
+  const words = index.words;
+  const qBreath = q.breath;
+  const qAccent = q.accent;
+  const qIota = q.iota;
+  const qOverflow = q.overflow;
 
-  for (const wordRec of index.binary.prefix(q.plain)) {
-    const plainExact = wordRec.word === q.plain;
+  index.binary.forEachPrefix(q.plain, (_keyStart, keyLen, analysisOffset, analysisCount) => {
+    const plainExact = keyLen === queryByteLen;
+    let off = analysisOffset;
 
-    for (const posting of index.binary.analyses(wordRec)) {
-      const id = posting.articleId;
-      const isHeadword = (posting.flags & analysisFlags.headword) !== 0;
+    for (let i = 0; i < analysisCount; i++, off += ANALYSIS_BYTES) {
+      const id = raw[off] | (raw[off + 1] << 8);
+      const flags = raw[off + 5];
+      const isHeadword = (flags & analysisFlags.headword) !== 0;
 
-      if (!isHeadword && (baseMatchedIds.has(id) || formMatchedIds.has(id))) {
+      if (!isHeadword) {
+        if (baseMatched[id] || formMatched[id]) continue;
+      } else if (baseMatched[id]) {
         continue;
       }
-      if (isHeadword && baseMatchedIds.has(id)) {
-        continue;
-      }
 
-      const word = index.words[id];
+      const breath = raw[off + 6];
+      const accent = raw[off + 7];
+      const iota = raw[off + 8];
+      const word = words[id];
 
-      // Exact polytonic match check
-      if (plainExact && exactMatchesQuery(word, posting, q, queryLower, true)) {
+      if (plainExact && exactMatchesQueryRaw(word, flags, breath, accent, iota, q, queryLower)) {
         if (isHeadword) {
           tier1ExactBase.push(word);
-          baseMatchedIds.add(id);
+          baseMatched[id] = 1;
         } else {
           tier2ExactForm.push({ id, word });
-          formMatchedIds.add(id);
+          formMatched[id] = 1;
         }
         continue;
       }
 
-      // 3-u8 diacritic filter (direct byte comparisons)
       if (hasDiacritics) {
-        if (q.overflow || (posting.flags & analysisFlags.overflow)) {
-          if (!matchesOverflow(word, posting.flags, queryNfd)) continue;
+        if (qOverflow || (flags & analysisFlags.overflow)) {
+          if (!matchesOverflow(word, flags, queryNfd)) continue;
         } else {
-          if (q.breath !== 0 && posting.breath !== q.breath) continue;
-          if (q.accent !== 0 && posting.accent !== q.accent) continue;
-          if (q.iota !== 0 && posting.iota !== q.iota) continue;
+          if (qBreath !== 0 && breath !== qBreath) continue;
+          if (qAccent !== 0 && accent !== qAccent) continue;
+          if (qIota !== 0 && iota !== qIota) continue;
         }
       }
 
       if (isHeadword) {
         if (plainExact) tier3PlainBaseExact.push(word);
         else tier3PlainBasePrefix.push(word);
-        baseMatchedIds.add(id);
+        baseMatched[id] = 1;
       } else {
         if (plainExact) tier4PlainFormExact.push({ id, word });
         else tier4PlainFormPrefix.push({ id, word });
-        formMatchedIds.add(id);
+        formMatched[id] = 1;
       }
     }
-  }
+  });
 
-  return [
-    ...tier1ExactBase,
-    ...tier2ExactForm.filter((item) => !baseMatchedIds.has(item.id)).map((item) => item.word),
-    ...tier3PlainBaseExact,
-    ...tier3PlainBasePrefix,
-    ...tier4PlainFormExact.filter((item) => !baseMatchedIds.has(item.id)).map((item) => item.word),
-    ...tier4PlainFormPrefix.filter((item) => !baseMatchedIds.has(item.id)).map((item) => item.word),
-  ];
+  const out: DictionaryWord[] = [];
+  for (let i = 0; i < tier1ExactBase.length; i++) out.push(tier1ExactBase[i]);
+  for (let i = 0; i < tier2ExactForm.length; i++) {
+    const item = tier2ExactForm[i];
+    if (!baseMatched[item.id]) out.push(item.word);
+  }
+  for (let i = 0; i < tier3PlainBaseExact.length; i++) out.push(tier3PlainBaseExact[i]);
+  for (let i = 0; i < tier3PlainBasePrefix.length; i++) out.push(tier3PlainBasePrefix[i]);
+  for (let i = 0; i < tier4PlainFormExact.length; i++) {
+    const item = tier4PlainFormExact[i];
+    if (!baseMatched[item.id]) out.push(item.word);
+  }
+  for (let i = 0; i < tier4PlainFormPrefix.length; i++) {
+    const item = tier4PlainFormPrefix[i];
+    if (!baseMatched[item.id]) out.push(item.word);
+  }
+  return out;
 }
 
 /**
@@ -684,34 +778,53 @@ export function getAvailableNextLettersBinary(
     return enabled;
   }
 
+  const queryByteLen = textEncoder.encode(q.plain).length;
   const queryNfd = queryLower.normalize('NFD');
-  for (const wordRec of index.binary.prefix(q.plain)) {
-    if (wordRec.word.length <= q.plain.length) continue;
-    const nextChar = wordRec.word[q.plain.length];
-    if (enabled.has(nextChar)) continue;
+  const raw = index.binary.rawBytes;
+  const words = index.words;
+  const qBreath = q.breath;
+  const qAccent = q.accent;
+  const qIota = q.iota;
+  const qOverflow = q.overflow;
 
-    for (const posting of index.binary.analyses(wordRec)) {
-      if (q.overflow || (posting.flags & analysisFlags.overflow)) {
-        const word = index.words[posting.articleId];
-        if (matchesOverflow(word, posting.flags, queryNfd)) {
+  index.binary.forEachPrefix(q.plain, (keyStart, keyLen, analysisOffset, analysisCount) => {
+    if (keyLen <= queryByteLen) return;
+    const nextPos = keyStart + queryByteLen;
+    const b0 = raw[nextPos];
+    let charLen = 1;
+    if (b0 >= 0xf0) charLen = 4;
+    else if (b0 >= 0xe0) charLen = 3;
+    else if (b0 >= 0xc0) charLen = 2;
+    if (nextPos + charLen > keyStart + keyLen) return;
+    const nextChar = textDecoder.decode(raw.subarray(nextPos, nextPos + charLen));
+    if (enabled.has(nextChar)) return;
+
+    let off = analysisOffset;
+    for (let i = 0; i < analysisCount; i++, off += ANALYSIS_BYTES) {
+      const id = raw[off] | (raw[off + 1] << 8);
+      const flags = raw[off + 5];
+      if (qOverflow || (flags & analysisFlags.overflow)) {
+        if (matchesOverflow(words[id], flags, queryNfd)) {
           enabled.add(nextChar);
-          break;
+          return;
         }
       } else {
-        if (q.breath !== 0 && posting.breath !== q.breath) continue;
-        if (q.accent !== 0 && posting.accent !== q.accent) continue;
-        if (q.iota !== 0 && posting.iota !== q.iota) continue;
+        if (qBreath !== 0 && raw[off + 6] !== qBreath) continue;
+        if (qAccent !== 0 && raw[off + 7] !== qAccent) continue;
+        if (qIota !== 0 && raw[off + 8] !== qIota) continue;
         enabled.add(nextChar);
-        break;
+        return;
       }
     }
-  }
+  });
 
   return enabled;
 }
 
 /**
  * Compute combining diacritic marks still composable onto the last typed letter.
+ * Short-circuits immediately for consonants (only vowels + ρ take these marks)
+ * and uses zero-allocation byte scanning with a 6-bit early exit mask.
  */
 export function getAvailableDiacriticsBinary(
   index: BinarySearchIndex,
@@ -728,29 +841,49 @@ export function getAvailableDiacriticsBinary(
   const q = encodeQueryDiacritics(queryLower);
   if (!q.plain) return available;
 
+  const lastChar = q.plain[q.plain.length - 1];
+  if (!DIACRITIC_CAPABLE.has(lastChar)) return available;
+
   const targetPos = q.plain.length; // 1-based position of last typed letter
   if (targetPos > 31) return available;
 
-  for (const wordRec of index.binary.prefix(q.plain)) {
-    for (const posting of index.binary.analyses(wordRec)) {
-      if (posting.flags & analysisFlags.overflow) continue;
-      if (q.breath !== 0 && posting.breath !== q.breath) continue;
-      if (q.accent !== 0 && posting.accent !== q.accent) continue;
-      if (q.iota !== 0 && posting.iota !== q.iota) continue;
+  const raw = index.binary.rawBytes;
+  const qBreath = q.breath;
+  const qAccent = q.accent;
+  const qIota = q.iota;
+  let mask = 0; // bit0=smooth, bit1=rough, bit2=acute, bit3=grave, bit4=circ, bit5=iota
 
-      if (q.breath === 0 && posting.breath !== 0 && (posting.breath & 0x1f) === targetPos) {
-        available.add((posting.breath >> 5) === 1 ? ROUGH_BREATH : SMOOTH_BREATH);
+  index.binary.forEachPrefix(q.plain, (_keyStart, _keyLen, analysisOffset, analysisCount) => {
+    let off = analysisOffset;
+    for (let i = 0; i < analysisCount; i++, off += ANALYSIS_BYTES) {
+      if (raw[off + 5] & analysisFlags.overflow) continue;
+      const breath = raw[off + 6];
+      const accent = raw[off + 7];
+      const iota = raw[off + 8];
+      if (qBreath !== 0 && breath !== qBreath) continue;
+      if (qAccent !== 0 && accent !== qAccent) continue;
+      if (qIota !== 0 && iota !== qIota) continue;
+
+      if (qBreath === 0 && breath !== 0 && (breath & 0x1f) === targetPos) {
+        mask |= (breath >> 5) === 1 ? 1 << 1 : 1 << 0;
       }
-      if (q.accent === 0 && posting.accent !== 0 && (posting.accent & 0x1f) === targetPos) {
-        const t = posting.accent >> 5;
-        available.add(t === 2 ? CIRCUMFLEX : t === 1 ? GRAVE : ACUTE);
+      if (qAccent === 0 && accent !== 0 && (accent & 0x1f) === targetPos) {
+        const t = accent >> 5;
+        mask |= t === 2 ? 1 << 4 : t === 1 ? 1 << 3 : 1 << 2;
       }
-      if (q.iota === 0 && posting.iota === targetPos) {
-        available.add(IOTA_SUB);
+      if (qIota === 0 && iota === targetPos) {
+        mask |= 1 << 5;
       }
     }
-    if (available.size === 6) break;
-  }
+    if (mask === 0b111111) return false;
+  });
+
+  if (mask & (1 << 0)) available.add(SMOOTH_BREATH);
+  if (mask & (1 << 1)) available.add(ROUGH_BREATH);
+  if (mask & (1 << 2)) available.add(ACUTE);
+  if (mask & (1 << 3)) available.add(GRAVE);
+  if (mask & (1 << 4)) available.add(CIRCUMFLEX);
+  if (mask & (1 << 5)) available.add(IOTA_SUB);
 
   return available;
 }
