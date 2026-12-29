@@ -343,6 +343,30 @@ body {
   color: var(--vu-red);
 }
 
+.cross-ref-list {
+  margin: 0.45rem 0 0.15rem 1.1rem;
+  padding-left: 0.75rem;
+  border-left: 2px solid var(--vu-border);
+}
+
+.cross-ref-item + .cross-ref-item {
+  margin-top: 0.45rem;
+  padding-top: 0.45rem;
+  border-top: 1px dashed var(--vu-border);
+}
+
+.cross-ref-item .entry-head {
+  font-size: 0.98rem;
+}
+
+.cross-ref-item .headword {
+  font-size: 1.04rem;
+}
+
+.cross-ref-item .entry-description {
+  font-size: 0.94rem;
+}
+
 .abbr-wrap {
   position: relative;
   display: inline;

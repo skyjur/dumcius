@@ -164,6 +164,46 @@ describe('App', () => {
     });
     expect(screen.getByLabelText('Operacinė sistema')).toBeInTheDocument();
   });
+
+  it('embeds cross-referenced entries under = target definitions without looping on cycles', () => {
+    const crossRefWords: DictionaryWord[] = [
+      {
+        headword: 'βιός',
+        plain: 'βιος',
+        entries: [{ grammar: 'ὁ', description: '= <b>τόξον</b>' }],
+      },
+      {
+        headword: 'τόξον',
+        plain: 'τοξον',
+        entries: [{ grammar: 'τό', description: 'lankas' }],
+      },
+      {
+        headword: 'πέτρινος',
+        plain: 'πετρινος',
+        entries: [{ description: '= <b>πετρήεις</b>' }],
+      },
+      {
+        headword: 'πετρήεις',
+        plain: 'πετρηεις',
+        entries: [{ description: '= <b>πέτρινος</b> uolotas' }],
+      },
+    ];
+
+    render(<App initialWords={crossRefWords} />);
+    const input = screen.getByLabelText('Paieška žodyne');
+    fireEvent.change(input, { target: { value: 'βιός' } });
+
+    const embedded = document.querySelector('.cross-ref-list');
+    expect(embedded).not.toBeNull();
+    expect(embedded).toHaveTextContent('τόξον');
+    expect(embedded).toHaveTextContent('lankas');
+
+    fireEvent.change(input, { target: { value: 'πέτρινος' } });
+    const cycleEmbedded = document.querySelector('.cross-ref-list');
+    expect(cycleEmbedded).not.toBeNull();
+    expect(cycleEmbedded).toHaveTextContent('πετρήεις');
+    expect(cycleEmbedded).toHaveTextContent('uolotas');
+  });
 });
 
 describe('decompressDictionary', () => {

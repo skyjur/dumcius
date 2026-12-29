@@ -20,6 +20,12 @@ import {
   type SearchResult,
 } from './search/binaryIndex';
 import {
+  buildHeadwordLookup,
+  normalizeCrossRefKey,
+  resolveCrossReferences,
+  type HeadwordLookup,
+} from './search/crossReferences';
+import {
   buildSearchIndex,
   getAvailableDiacritics,
   getAvailableNextLetters,
@@ -29,6 +35,75 @@ import {
 } from './search/searchDictionary';
 
 const PAGE_SIZE = 20;
+const MAX_CROSS_REF_DEPTH = 3;
+
+function EmbeddedCrossReferences({
+  description,
+  sourceHeadword,
+  lookup,
+  visited,
+  depth,
+}: {
+  description?: string;
+  sourceHeadword: string;
+  lookup: HeadwordLookup;
+  visited: ReadonlySet<string>;
+  depth: number;
+}) {
+  if (depth >= MAX_CROSS_REF_DEPTH || !description) return null;
+  const targets = resolveCrossReferences(description, sourceHeadword, lookup, visited);
+  if (targets.length === 0) return null;
+
+  const nextVisited = new Set(visited);
+  nextVisited.add(normalizeCrossRefKey(sourceHeadword).toLowerCase());
+
+  return (
+    <div className="cross-ref-list">
+      {targets.map((targetWord) => {
+        const isHomonym = targetWord.entries.length > 1;
+        return (
+          <div key={targetWord.headword} className="cross-ref-item">
+            {targetWord.entries.map((entry, idx) => (
+              <article
+                key={`${targetWord.headword}-${idx}`}
+                className={
+                  idx > 0 ? 'sub-entry sub-entry-divider' : 'sub-entry'
+                }
+              >
+                <div className="entry-head">
+                  <span className="headword">
+                    {targetWord.headword}
+                    {isHomonym && (
+                      <sup className="homonym-num">{idx + 1}</sup>
+                    )}
+                  </span>
+                  {entry.grammar && (
+                    <span className="entry-grammar">
+                      {' '}
+                      <RichText html={entry.grammar} />
+                    </span>
+                  )}
+                </div>
+                {entry.description && (
+                  <div className="entry-description">
+                    <RichText html={entry.description} />
+                  </div>
+                )}
+                <EmbeddedCrossReferences
+                  description={entry.description}
+                  sourceHeadword={targetWord.headword}
+                  lookup={lookup}
+                  visited={nextVisited}
+                  depth={depth + 1}
+                />
+              </article>
+            ))}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
   const [words, setWords] = useState<DictionaryWord[] | null>(
@@ -79,6 +154,11 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
     if (!words || binaryIndex) return null;
     return buildSearchIndex(words);
   }, [words, binaryIndex]);
+
+  const headwordLookup: HeadwordLookup = useMemo(() => {
+    if (!words) return new Map();
+    return buildHeadwordLookup(words);
+  }, [words]);
 
   const trimmedQuery = query.trim();
   const deferredQuery = useDeferredValue(trimmedQuery);
@@ -288,6 +368,13 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
                               <RichText html={entry.description} />
                             </div>
                           )}
+                          <EmbeddedCrossReferences
+                            description={entry.description}
+                            sourceHeadword={word.headword}
+                            lookup={headwordLookup}
+                            visited={new Set()}
+                            depth={0}
+                          />
                         </article>
                       ))}
                     </li>
