@@ -204,6 +204,30 @@ describe('App', () => {
     expect(cycleEmbedded).toHaveTextContent('πετρήεις');
     expect(cycleEmbedded).toHaveTextContent('uolotas');
   });
+
+  it('removes focus from search input when clicking on the Greek keyboard', () => {
+    render(<App initialWords={mockWords} />);
+    const input = screen.getByLabelText('Paieška žodyne') as HTMLInputElement;
+    const lambdaKey = screen.getByRole('button', { name: 'λ' });
+
+    input.focus();
+    expect(input).toHaveFocus();
+
+    const mouseDownEvent = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    lambdaKey.dispatchEvent(mouseDownEvent);
+    expect(mouseDownEvent.defaultPrevented).toBe(false);
+
+    fireEvent.click(lambdaKey);
+    expect(input).not.toHaveFocus();
+    expect(input.value).toBe('λ');
+
+    input.focus();
+    expect(input).toHaveFocus();
+
+    const keyboard = screen.getByRole('group', { name: 'Graikiška klaviatūra' });
+    fireEvent.click(keyboard);
+    expect(input).not.toHaveFocus();
+  });
 });
 
 describe('decompressDictionary', () => {

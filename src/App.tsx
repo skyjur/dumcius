@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { GreekKeyboard } from './components/GreekKeyboard';
 import { InstallHelp } from './components/InstallHelp';
 import { Acronym, RichText } from './components/RichText';
@@ -113,6 +113,7 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (initialWords) return;
@@ -196,6 +197,12 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
     setVisibleCount(PAGE_SIZE);
   };
 
+  const blurSearchInput = () => {
+    if (document.activeElement === searchInputRef.current) {
+      searchInputRef.current?.blur();
+    }
+  };
+
   return (
     <div className="app-shell">
       <header className="app-header">
@@ -205,6 +212,7 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
               Paieška žodyne
             </label>
             <input
+              ref={searchInputRef}
               id="dict-search"
               type="search"
               value={query}
@@ -398,7 +406,11 @@ export function App({ initialWords }: { initialWords?: DictionaryWord[] }) {
         )}
       </main>
 
-      <div className="keyboard-dock">
+      <div
+        className="keyboard-dock"
+        onPointerDown={blurSearchInput}
+        onClick={blurSearchInput}
+      >
         <GreekKeyboard
           enabledLetters={enabledLetters}
           enabledDiacritics={enabledDiacritics}
